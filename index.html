@@ -1455,7 +1455,7 @@ a { color: inherit; text-decoration: none; }
         <button class="nav-item theme-btn" id="openThemeModal">
           <span class="nav-icon">🎨</span> Tema / Cores
         </button>
-        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.5.6 • schema v8 • PWA • Uso pessoal</div>
+        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.5.7 • schema v8 • PWA • Uso pessoal</div>
       </div>
     </aside>
 
@@ -1867,6 +1867,24 @@ a { color: inherit; text-decoration: none; }
           </div>
 
           <div class="panel" style="margin-bottom:1.2rem">
+            <div class="panel-header"><h3>Saldo inicial da carteira</h3>
+              <span class="panel-sub">Quanto você tinha no começo do dia informado</span>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Saldo (R$)</label>
+                <input type="number" id="cfgOpenValue" step="0.01" placeholder="0,00" />
+              </div>
+              <div class="form-group">
+                <label>Data do saldo</label>
+                <input type="date" id="cfgOpenDate" />
+              </div>
+            </div>
+            <button class="btn primary" onclick="App.saveOpening()">Salvar saldo inicial</button>
+            <button class="btn secondary" onclick="App.removeOpening()">Remover</button>
+          </div>
+
+          <div class="panel" style="margin-bottom:1.2rem">
             <div class="panel-header"><h3>Senha de acesso</h3>
               <span class="panel-sub">Protege o app ao abrir neste dispositivo</span>
             </div>
@@ -2138,37 +2156,12 @@ const Storage = {
     const today = this.today();
     return {
       categories: this.defaultCategories(),
-      fixedExpenses: [
-        { id: this.uid(), name: 'Aluguel', value: 2000, day: 5, category: 'Moradia', subcategory: 'Aluguel', status: 'pendente' },
-        { id: this.uid(), name: 'Mercado', value: 800, day: 5, category: 'Alimentação', subcategory: 'Mercado', status: 'pendente' },
-        { id: this.uid(), name: 'Academia', value: 120, day: 10, category: 'Saúde', subcategory: 'Academia', status: 'pago' },
-        { id: this.uid(), name: 'Netflix', value: 55.90, day: 5, category: 'Assinaturas', subcategory: 'Netflix', status: 'pago' },
-        { id: this.uid(), name: 'Faculdade', value: 450, day: 10, category: 'Educação', subcategory: 'Faculdade', status: 'pendente' },
-      ],
-      variableExpenses: [
-        { id: this.uid(), description: 'Uber para o trabalho', value: 45.50, date: today, category: 'Transporte', subcategory: 'Uber' },
-        { id: this.uid(), description: 'Farmácia', value: 89.90, date: today, category: 'Saúde', subcategory: 'Farmácia' },
-        { id: this.uid(), description: 'Delivery iFood', value: 62.00, date: today, category: 'Alimentação', subcategory: 'Delivery' },
-      ],
-      incomes: [
-        { id: this.uid(), description: 'Salário', value: 6500, date: today, category: 'Salário', subcategory: 'Salário CLT' },
-        { id: this.uid(), description: 'Freelance site', value: 1200, date: today, category: 'Freelance', subcategory: 'Projetos' },
-      ],
-      cards: [
-        { id: 'card1', name: 'Nubank', bank: 'Nubank', limit: 5000, dueDay: 10, closingDay: 3, icon: '💜' },
-        { id: 'card2', name: 'Inter', bank: 'Banco Inter', limit: 3000, dueDay: 15, closingDay: 8, icon: '🧡' },
-      ],
-      cardTransactions: [
-        { id: this.uid(), cardId: 'card1', description: 'Amazon', value: 159.90, date: today, category: 'Outros', subcategory: 'Diversos', installments: 1, currentInstallment: 1 },
-        { id: this.uid(), cardId: 'card1', description: 'iFood', value: 62.50, date: today, category: 'Alimentação', subcategory: 'Delivery', installments: 1, currentInstallment: 1 },
-        { id: this.uid(), cardId: 'card1', description: 'Magazine Luiza', value: 899.00, date: today, category: 'Vestuário', subcategory: 'Roupas', installments: 3, currentInstallment: 1 },
-        { id: this.uid(), cardId: 'card2', description: 'Posto de gasolina', value: 180.00, date: today, category: 'Transporte', subcategory: 'Combustível', installments: 1, currentInstallment: 1 },
-      ],
-      goals: [
-        { id: this.uid(), name: 'Reserva de emergência', target: 20000, current: 8500, icon: '🛡️' },
-        { id: this.uid(), name: 'Viagem', target: 7000, current: 2500, icon: '✈️' },
-        { id: this.uid(), name: 'Carro', target: 40000, current: 12000, icon: '🚗' },
-      ],
+      fixedExpenses: [],
+      variableExpenses: [],
+      incomes: [],
+      cards: [],
+      cardTransactions: [],
+      goals: [],
       settings: {
         theme: 'dark',
         accent: 'orange',
@@ -2674,6 +2667,39 @@ const Storage = {
       .filter(i => this.inDateRange(i.date, from, to))
       .reduce((s, i) => s + (Number(i.value) || 0), 0);
   },
+  getOpening(data) {
+    const o = data.settings && data.settings.opening;
+    return o && this.isValidDateStr(o.date) && Number.isFinite(Number(o.value)) ? { value: Number(o.value), date: o.date } : null;
+  },
+  /** Recebido menos pago entre duas datas (o que está "A pagar" não entra) */
+  getCashFlow(data, from, to) {
+    if (from && to && from > to) return 0;
+    const cents = v => Math.round((Number(v) || 0) * 100);
+    let c = 0;
+    data.incomes.filter(i => i.status !== 'pendente' && this.inDateRange(i.date, from, to)).forEach(i => { c += cents(i.value); });
+    this.variableEntries(data).filter(e => e.status !== 'pendente' && this.inDateRange(e.refDate, from, to)).forEach(e => { c -= cents(e.value); });
+    // Fixos: meses já encerrados ficam no histórico; o mês atual usa o status de agora
+    const inMonths = m => (!from || m >= from.slice(0, 7)) && (!to || m <= to.slice(0, 7));
+    Object.entries(data.fixedPaidHistory || {}).forEach(([m, v]) => { if (inMonths(m)) c -= cents(v); });
+    if (inMonths(this.today().slice(0, 7))) c -= cents(this.getPaidFixed(data));
+    return c / 100;
+  },
+  dayBefore(s) {
+    const [y, m, d] = s.split('-').map(Number);
+    return this.formatLocalDate(new Date(y, m - 1, d - 1));
+  },
+  /** Saldo do período: saldo que veio de antes + recebimentos − gastos */
+  getPeriodBalance(data, from, to) {
+    const o = this.getOpening(data);
+    let start = 0, since = from;
+    if (o && (!to || to >= o.date)) {
+      since = !from || from < o.date ? o.date : from;
+      start = o.value + (since > o.date ? this.getCashFlow(data, o.date, this.dayBefore(since)) : 0);
+    }
+    const income = this.getIncomeTotal(data, since, to);
+    const gastos = this.getFixedTotal(data) + this.getVariableTotal(data, since, to) + this.getCardsUsed(data, since, to);
+    return { start: Math.round(start * 100) / 100, since, income, gastos, end: Math.round((start + income - gastos) * 100) / 100, opening: o };
+  },
   getPaidFixed(data) {
     return data.fixedExpenses.filter(e => e.status === 'pago').reduce((s, e) => s + (Number(e.value) || 0), 0);
   },
@@ -3171,7 +3197,7 @@ const Storage = {
 const ICON_LIST = ['🏠','🍔','🚗','💪','📚','🎮','📺','👕','💵','💻','🛒','📦','💡','💧','🔥','🌐','🚌','⛽','🏥','💊','🎓','✈️','🎬','🎵','📱','💳','🏦','📈','🛡️','🎯','⭐','🚨','👤','👥','👨‍👩‍👧','🐶','🎁','🛠️','🧹','👶','💼','🧾','📌','✅','❌','🔄','💰','💸','📊','🏷️'];
 
 const App = {
-  APP_VERSION: '1.5.6',
+  APP_VERSION: '1.5.7',
   APP_BUILD: '2026-12-25',
 
   data: null,
@@ -3538,9 +3564,31 @@ const App = {
     set('cfgName', p.name);
     set('cfgEmail', p.email);
     set('cfgPhone', p.phone);
+    const open = Storage.getOpening(this.data);
+    set('cfgOpenValue', open ? String(open.value) : '');
+    set('cfgOpenDate', open ? open.date : '');
     const rem = document.getElementById('cfgReminder');
     if (rem) rem.checked = !!this.data.settings.reminderEnabled;
     this.renderAgentsClasses();
+  },
+
+  saveOpening() {
+    const raw = document.getElementById('cfgOpenValue').value.trim().replace(',', '.');
+    const date = document.getElementById('cfgOpenDate').value;
+    const value = Number(raw);
+    if (raw === '' || !Number.isFinite(value)) return alert('Informe o saldo (use 0 se não havia dinheiro).');
+    if (!Storage.isValidDateStr(date)) return alert('Informe a data do saldo.');
+    this.data.settings.opening = { value: Math.round(value * 100) / 100, date };
+    if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
+    this.renderAll();
+    alert('Saldo inicial salvo!');
+  },
+
+  removeOpening() {
+    if (!Storage.getOpening(this.data) || !confirm('Remover o saldo inicial?')) return;
+    delete this.data.settings.opening;
+    if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
+    this.renderSettings(); this.renderAll();
   },
 
   saveProfile() {
@@ -4267,17 +4315,25 @@ const App = {
     const totalCards = Storage.getCardsUsed(d, from, to);
     const totalGastos = totalFixed + totalVar + totalCards;
     const totalReceb = Storage.getIncomeTotal(d, from, to);
-    const saldo = totalReceb - totalGastos;
-    const parcelasPagas = Storage.getPaidParcels(d, from, to);
-    const pago = Storage.getPaidFixed(d) + parcelasPagas;
-    const falta = Storage.getPendingFixed(d) + totalVar + totalCards - parcelasPagas;
+    const periodo = Storage.getPeriodBalance(d, from, to);
+    const saldo = periodo.opening ? periodo.end : totalReceb - totalGastos;
+    const variaveis = Storage.variableEntries(d).filter(e => Storage.inDateRange(e.refDate, from, to));
+    const soma = list => list.reduce((s, e) => s + (Number(e.value) || 0), 0);
+    const pago = Storage.getPaidFixed(d) + soma(variaveis.filter(e => e.status !== 'pendente'));
+    const falta = Storage.getPendingFixed(d) + soma(variaveis.filter(e => e.status === 'pendente')) + totalCards;
 
     document.getElementById('dashTotalGastos').textContent = this.formatMoney(totalGastos);
     document.getElementById('dashTotalRecebimentos').textContent = this.formatMoney(totalReceb);
     document.getElementById('dashSaldo').textContent = this.formatMoney(saldo);
     document.getElementById('dashTotalPago').textContent = this.formatMoney(pago);
     document.getElementById('dashFaltaPagar').textContent = this.formatMoney(falta);
-    document.getElementById('dashSaldoDisponivel').textContent = this.formatMoney(Math.max(0, totalReceb - pago));
+    const open = periodo.opening;
+    const disponivel = open
+      ? (to && to < open.date ? 0 : open.value + Storage.getCashFlow(d, open.date, to))
+      : Storage.getCashFlow(d, from, to);
+    document.getElementById('dashSaldoDisponivel').textContent = this.formatMoney(Math.round(disponivel * 100) / 100);
+    const sub = document.getElementById('dashSaldo').parentElement.querySelector('.stat-sub');
+    if (sub) sub.textContent = open ? 'Saldo inicial + Recebimentos − Gastos' : 'Recebimentos − Gastos';
     this.renderWeekPay();
     this.renderMonthCompare();
     this.renderBudgetAlerts();
@@ -4305,14 +4361,38 @@ const App = {
     this.renderChart();
   },
 
+  balanceSeries(from, to) {
+    const d = this.data;
+    const p = Storage.getPeriodBalance(d, from, to);
+    const moves = [];
+    d.incomes.forEach(i => moves.push([i.date, Number(i.value) || 0]));
+    Storage.variableEntries(d).forEach(e => moves.push([e.refDate, -(Number(e.value) || 0)]));
+    Storage.cardEntries(d).forEach(t => moves.push([t.refDate, -(Number(t.value) || 0)]));
+    const inside = moves.filter(m => m[0] && Storage.inDateRange(m[0], p.since, to)).sort((a, b) => a[0].localeCompare(b[0]));
+    const first = from || (inside[0] && inside[0][0]) || Storage.monthStart();
+    const last = to || (inside.length && inside[inside.length - 1][0]) || Storage.monthEnd();
+    const toDate = s => { const [y, m, day] = s.split('-').map(Number); return new Date(y, m - 1, day); };
+    const span = Math.max(0, Math.round((toDate(last) - toDate(first)) / 86400000));
+    const cuts = [...new Set([0, 1, 2, 3, 4, 5, 6].map(n => Math.round(span * n / 6)))].map(off => {
+      const x = toDate(first); x.setDate(x.getDate() + off); return Storage.formatLocalDate(x);
+    });
+    const sameMonth = first.slice(0, 7) === last.slice(0, 7);
+    // Gastos fixos entram no dia do vencimento, no mês do início do período
+    const fixed = d.fixedExpenses.map(e => [first.slice(0, 8) + String(Math.min(28, e.day || 1)).padStart(2, '0'), -(Number(e.value) || 0)]);
+    const dataPoints = cuts.map((cut, idx) => {
+      let v = p.start;
+      inside.forEach(m => { if (m[0] <= cut) v += m[1]; });
+      fixed.forEach(m => { if (m[0] <= cut || idx === cuts.length - 1) v += m[1]; });
+      return Math.round(v * 100) / 100;
+    });
+    const labels = cuts.map(c => sameMonth ? c.slice(8, 10) : c.slice(8, 10) + '/' + c.slice(5, 7));
+    return { labels, dataPoints };
+  },
+
   renderChart() {
     const ctx = document.getElementById('saldoChart');
     if (!ctx) return;
-    const labels = ['01','05','10','15','20','25','30'];
-    const from = this.dateFrom, to = this.dateTo;
-    const income = Storage.getIncomeTotal(this.data, from, to);
-    const gastos = Storage.getFixedTotal(this.data) + Storage.getVariableTotal(this.data, from, to) + Storage.getCardsUsed(this.data, from, to);
-    const dataPoints = [0, income*0.15, income*0.35, income*0.5-gastos*0.2, income*0.65-gastos*0.4, income*0.8-gastos*0.6, income-gastos];
+    const { labels, dataPoints } = this.balanceSeries(this.dateFrom, this.dateTo);
     if (this.chart) this.chart.destroy();
     const isDark = this.data.settings.theme === 'dark';
     const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff6b35';
@@ -4448,7 +4528,7 @@ const App = {
         account: 'Carteira',
         value: Number(e.value) || 0,
         type: 'despesa',
-        status: e.parceled ? e.status : 'pago',
+        status: e.status === 'pendente' ? 'pendente' : 'pago',
         source: 'variable',
         id: e.id
       });
@@ -5004,11 +5084,19 @@ const App = {
         <td>${this.escape(e.category||'')}</td>
         <td>${this.escape(e.subcategory||'—')}</td>
         <td class="actions">
-          ${e.parceled ? `<button class="btn-sm" onclick="App.toggleParcel('${e.id}',${e.currentInstallment})">${e.status === 'pago' ? 'Paga ✓' : 'Pagar'}</button>` : ''}
+          ${e.parceled ? `<button class="btn-sm" onclick="App.toggleParcel('${e.id}',${e.currentInstallment})">${e.status === 'pago' ? 'Paga ✓' : 'Pagar'}</button>` : (e.status === 'pendente' ? `<button class="btn-sm" onclick="App.payVariable('${e.id}')">Pagar</button>` : '')}
           <button class="btn-sm" onclick="App.editItem('variable','${e.id}')">Editar</button>
           <button class="btn-sm danger" onclick="App.deleteItem('variable','${e.id}')">Excluir</button>
         </td>
       </tr>`).join('');
+  },
+
+  payVariable(id) {
+    const e = this.data.variableExpenses.find(x => x.id === id);
+    if (!e) return;
+    e.status = 'pago';
+    if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
+    this.renderAll();
   },
 
   toggleParcel(id, n) {
@@ -5834,6 +5922,11 @@ const App = {
       const key = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
       if (!this.data.recurrenceLog) this.data.recurrenceLog = {};
       if (this.data.recurrenceLog[key]) return;
+      const prevKey = Object.keys(this.data.recurrenceLog).sort().pop();
+      const paidFixed = Storage.getPaidFixed(this.data);
+      if (prevKey && prevKey < key && paidFixed) {
+        this.data.fixedPaidHistory = { ...(this.data.fixedPaidHistory || {}), [prevKey]: paidFixed };
+      }
       (this.data.fixedExpenses || []).forEach(e => {
         if (e.status === 'pago') e.status = 'pendente';
       });

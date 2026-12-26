@@ -1,5 +1,5 @@
 /* Finance PWA Service Worker v1.5 */
-const CACHE = 'finance-v156-pwa';
+const CACHE = 'finance-v157-pwa';
 const PRECACHE = [
   './',
   './index.html',
