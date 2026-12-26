@@ -1455,7 +1455,7 @@ a { color: inherit; text-decoration: none; }
         <button class="nav-item theme-btn" id="openThemeModal">
           <span class="nav-icon">🎨</span> Tema / Cores
         </button>
-        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.5.5 • schema v8 • PWA • Uso pessoal</div>
+        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.5.6 • schema v8 • PWA • Uso pessoal</div>
       </div>
     </aside>
 
@@ -2036,6 +2036,7 @@ a { color: inherit; text-decoration: none; }
             </div>
             <button class="btn secondary" id="btnImportPreview">Analisar arquivo</button>
             <button class="btn primary" id="btnImportRun" disabled>Confirmar importação</button>
+            <button class="btn secondary" onclick="App.undoImports()">Excluir importados</button>
             <div id="importResult" style="margin-top:1rem"></div>
             <div id="importPreview" class="table-wrapper" style="margin-top:1rem;display:none"></div>
           </div>
@@ -3170,7 +3171,7 @@ const Storage = {
 const ICON_LIST = ['🏠','🍔','🚗','💪','📚','🎮','📺','👕','💵','💻','🛒','📦','💡','💧','🔥','🌐','🚌','⛽','🏥','💊','🎓','✈️','🎬','🎵','📱','💳','🏦','📈','🛡️','🎯','⭐','🚨','👤','👥','👨‍👩‍👧','🐶','🎁','🛠️','🧹','👶','💼','🧾','📌','✅','❌','🔄','💰','💸','📊','🏷️'];
 
 const App = {
-  APP_VERSION: '1.5.5',
+  APP_VERSION: '1.5.6',
   APP_BUILD: '2026-12-25',
 
   data: null,
@@ -4226,6 +4227,7 @@ const App = {
     this.renderGoals();
     this.renderCategories();
     this.renderReports();
+    this.renderLancamentos();
   },
 
   renderSection(section) {
@@ -4428,7 +4430,8 @@ const App = {
         value: Number(e.value) || 0,
         type: 'despesa',
         status: e.status || 'pendente',
-        source: 'fixed'
+        source: 'fixed',
+        id: e.id
       });
     });
 
@@ -4446,7 +4449,8 @@ const App = {
         value: Number(e.value) || 0,
         type: 'despesa',
         status: e.parceled ? e.status : 'pago',
-        source: 'variable'
+        source: 'variable',
+        id: e.id
       });
     });
 
@@ -4467,6 +4471,7 @@ const App = {
         type: 'despesa',
         status: 'pago',
         source: 'card',
+        id: t.id,
         installments: t.installments
       });
     });
@@ -4485,7 +4490,8 @@ const App = {
         value: Number(e.value) || 0,
         type: 'receita',
         status: 'pago',
-        source: 'income'
+        source: 'income',
+        id: e.id
       });
     });
 
@@ -5380,10 +5386,11 @@ const App = {
       listEl.innerHTML = '<div class="empty-state">Nenhum lançamento no período. Toque em um tipo acima ou em + Novo lançamento.</div>';
       return;
     }
-    listEl.innerHTML = items.slice(0, 80).map(tx => {
+    listEl.innerHTML = items.slice(0, 300).map(tx => {
       const color = tx.type === 'receita' ? 'var(--success)' : 'var(--text)';
       const sign = tx.type === 'receita' ? '+' : '−';
-      return `<div class="list-item">
+      const type = tx.source === 'card' ? 'cardTx' : tx.source;
+      return `<div class="list-item" role="button" tabindex="0" style="cursor:pointer" data-type="${type}" data-id="${this.escape(tx.id)}" onclick="App.openLancamento(this.dataset.type, this.dataset.id)" onkeydown="if(event.key==='Enter')this.click()">
         <div class="icon">${this.catIcon(tx.category)}</div>
         <div class="info">
           <div class="name">${this.escape(tx.description || tx.category)}</div>
@@ -5392,6 +5399,38 @@ const App = {
         <div class="value" style="color:${color}">${sign} ${this.formatMoney(tx.value)}</div>
       </div>`;
     }).join('');
+  },
+
+  openLancamento(type, id) {
+    this.editItem(type, id);
+    if (this.editingId !== id) return;
+    const flip = type === 'variable' ? 'Mudar para receita' : type === 'income' ? 'Mudar para despesa' : '';
+    const item = type === 'variable' ? this.data.variableExpenses.find(e => e.id === id) : null;
+    const canFlip = flip && !(item && item.installments > 1);
+    const footer = document.getElementById('modalFooter');
+    const add = (label, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn secondary'; b.textContent = label; b.onclick = fn;
+      footer.prepend(b);
+    };
+    if (canFlip) add(flip, () => this.flipLancamento(type, id));
+    add('Excluir', () => {
+      const n = this.data[{ fixed: 'fixedExpenses', variable: 'variableExpenses', income: 'incomes', cardTx: 'cardTransactions' }[type]];
+      const before = n.length;
+      this.deleteItem(type, id);
+      if (this.data[{ fixed: 'fixedExpenses', variable: 'variableExpenses', income: 'incomes', cardTx: 'cardTransactions' }[type]].length < before) this.closeModal();
+    });
+  },
+
+  flipLancamento(type, id) {
+    const from = type === 'variable' ? 'variableExpenses' : 'incomes';
+    const to = type === 'variable' ? 'incomes' : 'variableExpenses';
+    const item = this.data[from].find(e => e.id === id);
+    if (!item || !confirm(type === 'variable' ? 'Mudar este lançamento para receita?' : 'Mudar este lançamento para despesa?')) return;
+    this.data[from] = this.data[from].filter(e => e.id !== id);
+    this.data[to] = [...this.data[to], { ...item, type: type === 'variable' ? 'receita' : 'despesa', category: 'Outros', subcategory: '' }];
+    if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
+    this.closeModal(); this.renderAll();
   },
 
   showLancamentoForm(presetType) {
@@ -6063,7 +6102,7 @@ const App = {
     try {
       const existing = new Set(
         [...(this.data.variableExpenses || []), ...(this.data.incomes || [])]
-          .map(e => this._importKey(e.date, e.value, e.description))
+          .map(e => this._itemKey(e))
       );
       const newVar = [...(this.data.variableExpenses || [])];
       const newInc = [...(this.data.incomes || [])];
@@ -6075,8 +6114,8 @@ const App = {
           return;
         }
         const key = this._importKey(r.date, r.value, r.description);
-        if (existing.has(key)) { skipped++; return; }
-        existing.add(key);
+        if (existing.has(key) || (r.ref && existing.has('ref:' + r.ref))) { skipped++; return; }
+        existing.add(r.ref ? 'ref:' + r.ref : key);
 
         let tipo = mode;
         if (mode === 'auto') tipo = (r.signed < 0) ? 'despesa' : 'receita';
@@ -6092,7 +6131,8 @@ const App = {
           subcategory: r.subcategory || '',
           status: 'pago',
           type: tipo === 'receita' ? 'receita' : 'despesa',
-          tags: ['importado']
+          tags: ['importado'],
+          ...(r.ref ? { importRef: r.ref } : {})
         };
         if (tipo === 'receita') newInc.push(item);
         else newVar.push(item);
@@ -6123,6 +6163,24 @@ const App = {
       console.error(err);
       if (result) result.innerHTML = `<span style="color:var(--danger)">Importação cancelada (transação revertida): ${this.escape(err.message || String(err))}</span>`;
     }
+  },
+
+  _itemKey(e) {
+    return e.importRef ? 'ref:' + e.importRef : this._importKey(e.date, e.value, e.description);
+  },
+
+  undoImports() {
+    const isImp = e => (e.tags || []).includes('importado');
+    const list = [...this.data.variableExpenses, ...this.data.incomes].filter(isImp);
+    if (!list.length) return alert('Não há lançamentos importados.');
+    if (!confirm(`Excluir os ${list.length} lançamentos importados de arquivos (CSV, OFX ou PDF)? Os digitados por você serão mantidos.`)) return;
+    this.data.variableExpenses = this.data.variableExpenses.filter(e => !isImp(e));
+    this.data.incomes = this.data.incomes.filter(e => !isImp(e));
+    if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
+    this._importPending = null;
+    const r = document.getElementById('importResult');
+    if (r) r.innerHTML = `<span style="color:var(--success)">${list.length} lançamentos importados foram excluídos.</span>`;
+    this.renderAll();
   },
 
   _importKey(date, value, description) {
@@ -6159,7 +6217,7 @@ const App = {
 
       const existing = new Set(
         [...(this.data.variableExpenses || []), ...(this.data.incomes || [])]
-          .map(e => this._importKey(e.date, e.value, e.description))
+          .map(e => this._itemKey(e))
       );
       const mode = document.getElementById('importDefaultType')?.value || 'auto';
 
@@ -6170,7 +6228,7 @@ const App = {
           return { ...r, status: 'erro', tipo: '—', note: 'Data ou valor inválido' };
         }
         const key = this._importKey(r.date, r.value, r.description);
-        if (existing.has(key)) {
+        if (existing.has(key) || (r.ref && existing.has('ref:' + r.ref))) {
           dup++;
           return { ...r, status: 'duplicado', tipo: '—', note: 'Já existe' };
         }
@@ -6181,10 +6239,11 @@ const App = {
       });
 
       this._importPending = enriched;
+      const sumTipo = t => enriched.filter(r => r.tipo === t).reduce((acc, r) => acc + Math.round(r.value * 100), 0) / 100;
       if (runBtn) runBtn.disabled = ok === 0;
 
       if (result) {
-        result.innerHTML = `<span class="meta">Prévia: <strong>${ok}</strong> novos · <strong>${dup}</strong> duplicados · <strong>${err}</strong> com erro. Confira a tabela e clique em <strong>Confirmar importação</strong>.</span>`;
+        result.innerHTML = `<span class="meta">Prévia: <strong>${ok}</strong> novos · <strong>${dup}</strong> duplicados · <strong>${err}</strong> com erro. Entradas: <strong>${this.formatMoney(sumTipo('receita'))}</strong> · Saídas: <strong>${this.formatMoney(sumTipo('despesa'))}</strong>. Confira a tabela e clique em <strong>Confirmar importação</strong>.</span>`;
       }
       if (preview) {
         preview.style.display = 'block';
@@ -6247,8 +6306,10 @@ const App = {
     const nonEmpty = lines.map(l => l.trim()).filter(l => l.length);
     if (!nonEmpty.length) return rows;
 
-    // Detect separator from header/first line
-    const first = nonEmpty[0];
+    // Acha a linha de cabeçalho (extratos como o do Mercado Pago têm um resumo antes dela)
+    let headerAt = nonEmpty.slice(0, 15).findIndex(l => /(^|[;,"_ ])(data|date)([;,"_ ]|$)/i.test(l) && /valor|value|amount|quantia/i.test(l));
+    if (headerAt < 0) headerAt = 0;
+    const first = nonEmpty[headerAt];
     const semi = (first.match(/;/g) || []).length;
     const comma = (first.match(/,/g) || []).length;
     const sep = semi >= comma ? ';' : ',';
@@ -6308,18 +6369,19 @@ const App = {
       return '';
     };
 
-    const headerParts = splitLine(nonEmpty[0]).map(h => h.toLowerCase());
+    const headerParts = splitLine(nonEmpty[headerAt]).map(h => h.toLowerCase());
     const looksHeader = headerParts.some(h => /data|date|descr|valor|value|amount|historico|histórico/.test(h));
-    let idxDate = -1, idxDesc = -1, idxVal = -1;
+    let idxDate = -1, idxDesc = -1, idxVal = -1, idxRef = -1;
     if (looksHeader) {
       headerParts.forEach((h, i) => {
         if (idxDate < 0 && /data|date/.test(h)) idxDate = i;
-        if (idxDesc < 0 && /descr|memo|histor|histórico|nome|name/.test(h)) idxDesc = i;
+        if (idxDesc < 0 && /descr|memo|histor|histórico|nome|name|transaction_type/.test(h)) idxDesc = i;
         if (idxVal < 0 && /valor|value|amount|quantia/.test(h)) idxVal = i;
+        if (idxRef < 0 && /reference_id|id da opera|fitid/.test(h)) idxRef = i;
       });
     }
 
-    const start = looksHeader ? 1 : 0;
+    const start = looksHeader ? headerAt + 1 : 0;
     for (let i = start; i < nonEmpty.length; i++) {
       const parts = splitLine(nonEmpty[i]);
       if (parts.length < 2) continue;
@@ -6339,7 +6401,7 @@ const App = {
           }
           if (isNaN(signed)) {
             const n = parseBRNumber(p);
-            if (!isNaN(n) && /[0-9]/.test(p)) { signed = n; continue; }
+            if (!isNaN(n) && /[0-9]/.test(p) && !/^\\d{9,}$/.test(p)) { signed = n; continue; }
           }
         }
         // descrição = primeiro campo que não é data nem número puro
@@ -6353,7 +6415,8 @@ const App = {
         date,
         description: String(desc).replace(/^"|"$/g, '').trim() || 'CSV',
         value: Math.abs(signed),
-        signed
+        signed,
+        ref: idxRef >= 0 ? (parts[idxRef] || '') : ''
       });
     }
     return rows;
@@ -6384,42 +6447,75 @@ const App = {
     if (!window.pdfjsLib) {
       await new Promise((resolve, reject) => {
         const s = document.createElement('script');
-        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+        s.src = 'pdf.min.js';
         s.onload = resolve;
-        s.onerror = () => reject(new Error('Não foi possível carregar o leitor de PDF (precisa de internet na 1ª vez).'));
+        s.onerror = () => reject(new Error('Não foi possível carregar o leitor de PDF '));
         document.head.appendChild(s);
       });
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
     }
     const buf = await file.arrayBuffer();
     const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-    let text = '';
+    const pages = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
-      text += content.items.map(it => it.str).join(' ') + '\n';
+      pages.push(content.items.filter(it => it.str.trim())
+        .map(it => ({ s: it.str.trim(), x: it.transform[4], y: it.transform[5] })));
     }
-    return text;
+    return pages;
   },
 
-  parsePdfText(text) {
+  // Extrato de conta do Mercado Pago: data | descrição (1 a 3 linhas) | ID | valor | saldo
+  parseMercadoPagoPdf(pages) {
     const rows = [];
-    const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
+    const num = s => parseFloat(s.replace(/R\$\s*/, '').replace(/\./g, '').replace(',', '.'));
+    pages.forEach(items => {
+      const dates = items.filter(i => /^\d{2}-\d{2}-\d{4}$/.test(i.s) && i.x < 120);
+      dates.forEach(d => {
+        const same = items.filter(i => Math.abs(i.y - d.y) < 3 && i.x > d.x).sort((a, b) => a.x - b.x);
+        const money = same.map(i => i.s).join(' ').match(/R\$\s*-?[\d.]+,\d{2}/g) || [];
+        const id = same.find(i => /^\d{9,}$/.test(i.s));
+        if (money.length < 2 || !id) return;
+        const desc = items.filter(i => Math.abs(i.y - d.y) < 13 && i.x > d.x + 30 && i.x < id.x - 5 && !/R\$/.test(i.s)
+            && !dates.some(o => o !== d && Math.abs(i.y - o.y) < Math.abs(i.y - d.y)))
+          .sort((a, b) => b.y - a.y || a.x - b.x).map(i => i.s).join(' ');
+        const signed = num(money[0]);
+        const [dd, mm, yy] = d.s.split('-');
+        if (!signed) return;
+        rows.push({ date: `${yy}-${mm}-${dd}`, description: desc.slice(0, 80) || 'PDF', value: Math.abs(signed), signed, ref: id.s });
+      });
+    });
+    return rows;
+  },
+
+  parsePdfText(pages) {
+    const all = pages.map(p => p.map(i => i.s).join(' ')).join(' ');
+    if (/EXTRATO DE CONTA/i.test(all) && /ID da opera/i.test(all)) return this.parseMercadoPagoPdf(pages);
+
+    // Outros PDFs (faturas): monta cada linha pela posição na página
+    const rows = [];
+    const lines = [];
+    pages.forEach(items => {
+      let line = [], y = null;
+      items.slice().sort((a, b) => b.y - a.y || a.x - b.x).forEach(i => {
+        if (y !== null && Math.abs(i.y - y) > 3) { lines.push(line); line = []; }
+        line.push(i); y = i.y;
+      });
+      if (line.length) lines.push(line);
+    });
     const dateRe = /(\d{2}[\/\-]\d{2}[\/\-]\d{2,4})/;
-    lines.forEach(line => {
+    lines.map(l => l.sort((a, b) => a.x - b.x).map(i => i.s).join(' ')).forEach(line => {
       const dm = line.match(dateRe);
-      if (!dm) return;
-      let ds = dm[1].replace(/-/g,'/');
-      let [d,m,y] = ds.split('/');
+      if (!dm || /saldo|total|per[ií]odo|vencimento|emiss[aã]o|gera[cç][aã]o/i.test(line)) return;
+      let [d, m, y] = dm[1].replace(/-/g, '/').split('/');
       if (y.length === 2) y = '20' + y;
-      const date = `${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`;
-      const vals = [...line.matchAll(/R\$\s*([\d.]+,\d{2})|(\d{1,3}(?:\.\d{3})*,\d{2})/g)];
+      const vals = [...line.matchAll(/(\d{1,3}(?:\.\d{3})*,\d{2})/g)];
       if (!vals.length) return;
-      const raw = (vals[vals.length-1][1] || vals[vals.length-1][2] || '').replace(/\./g,'').replace(',','.');
-      const value = parseFloat(raw);
+      const value = parseFloat(vals[vals.length - 1][1].replace(/\./g, '').replace(',', '.'));
       if (!value) return;
-      const desc = line.replace(dateRe,'').replace(/R\$.*/g,'').trim() || 'PDF';
-      rows.push({ date, description: desc.slice(0,80), value, signed: -value });
+      const desc = line.replace(dateRe, '').replace(/R\$.*/g, '').trim() || 'PDF';
+      rows.push({ date: `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`, description: desc.slice(0, 80), value, signed: -value });
     });
     return rows;
   },

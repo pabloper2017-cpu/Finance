@@ -1,9 +1,11 @@
 /* Finance PWA Service Worker v1.5 */
-const CACHE = 'finance-v155-pwa';
+const CACHE = 'finance-v156-pwa';
 const PRECACHE = [
   './',
   './index.html',
   './chart.umd.min.js',
+  './pdf.min.js',
+  './pdf.worker.min.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
