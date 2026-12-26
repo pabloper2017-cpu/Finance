@@ -1364,6 +1364,7 @@ a { color: inherit; text-decoration: none; }
           <input type="password" id="loginPassword" placeholder="Sua senha" />
         </div>
         <button class="btn primary" id="btnLogin" style="width:100%;margin-top:0.5rem">Entrar</button>
+        <button type="button" class="btn secondary" id="btnBio" style="width:100%;margin-top:0.5rem;display:none" onclick="App.loginBio()">👆 Entrar com a digital</button>
         <button type="button" class="btn secondary" id="btnForgotPass" style="width:100%;margin-top:0.5rem">Esqueci a senha</button>
         <p id="loginError" class="lock-error"></p>
       </div>
@@ -1431,6 +1432,9 @@ a { color: inherit; text-decoration: none; }
         <a href="#recebimentos" class="nav-item" data-section="recebimentos">
           <span class="nav-icon">💰</span> Recebimentos
         </a>
+        <a href="#reembolsos" class="nav-item" data-section="reembolsos">
+          <span class="nav-icon">🤝</span> Reembolsos
+        </a>
         <a href="#cofrinhos" class="nav-item" data-section="cofrinhos">
           <span class="nav-icon">🏦</span> Cofrinhos
         </a>
@@ -1455,7 +1459,7 @@ a { color: inherit; text-decoration: none; }
         <button class="nav-item theme-btn" id="openThemeModal">
           <span class="nav-icon">🎨</span> Tema / Cores
         </button>
-        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.5.7 • schema v8 • PWA • Uso pessoal</div>
+        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.6.0 • schema v8 • PWA • Uso pessoal</div>
       </div>
     </aside>
 
@@ -1716,6 +1720,11 @@ a { color: inherit; text-decoration: none; }
           </div>
         </section>
 
+        <section id="section-reembolsos" class="section">
+          <div class="section-header"><h2>Reembolsos</h2></div>
+          <div id="reimbList"></div>
+        </section>
+
         <!-- Cofrinhos -->
         <section id="section-cofrinhos" class="section">
           <div class="section-header">
@@ -1847,7 +1856,20 @@ a { color: inherit; text-decoration: none; }
             <h2>Configurações</h2>
           </div>
 
-          <div class="panel" style="margin-bottom:1.2rem">
+          <div id="cfgMenu" class="panel">
+            <div class="list-item" role="button" tabindex="0" style="cursor:pointer" onclick="App.showConfig('pessoais')" onkeydown="if(event.key==='Enter')this.click()"><div class="icon">👤</div><div class="info"><div class="name">Dados pessoais</div><div class="meta">Nome, contato e senha de acesso</div></div><div class="value">›</div></div>
+            <div class="list-item" role="button" tabindex="0" style="cursor:pointer" onclick="App.showConfig('carteiras')" onkeydown="if(event.key==='Enter')this.click()"><div class="icon">👛</div><div class="info"><div class="name">Gerenciar carteiras</div><div class="meta">Criar, editar e saldo inicial</div></div><div class="value">›</div></div>
+            <div class="list-item" role="button" tabindex="0" style="cursor:pointer" onclick="App.showConfig('agentes')" onkeydown="if(event.key==='Enter')this.click()"><div class="icon">👥</div><div class="info"><div class="name">Agentes</div><div class="meta">Quem gastou ou recebeu</div></div><div class="value">›</div></div>
+            <div class="list-item" role="button" tabindex="0" style="cursor:pointer" onclick="App.showConfig('classes')" onkeydown="if(event.key==='Enter')this.click()"><div class="icon">🏷️</div><div class="info"><div class="name">Classes</div><div class="meta">Classificação dos lançamentos</div></div><div class="value">›</div></div>
+            <div class="list-item" role="button" tabindex="0" style="cursor:pointer" onclick="App.showConfig('lembrete')" onkeydown="if(event.key==='Enter')this.click()"><div class="icon">🔔</div><div class="info"><div class="name">Lembrete diário</div><div class="meta">Aviso de contas a pagar</div></div><div class="value">›</div></div>
+            <div class="list-item" role="button" tabindex="0" style="cursor:pointer" onclick="App.showConfig('backup')" onkeydown="if(event.key==='Enter')this.click()"><div class="icon">💾</div><div class="info"><div class="name">Backup</div><div class="meta">Salvar e restaurar</div></div><div class="value">›</div></div>
+            <div class="list-item" role="button" tabindex="0" style="cursor:pointer" onclick="App.showConfig('app')" onkeydown="if(event.key==='Enter')this.click()"><div class="icon">📱</div><div class="info"><div class="name">App e atualizações</div><div class="meta">Instalar e atualizar</div></div><div class="value">›</div></div>
+            <div class="list-item" role="button" tabindex="0" style="cursor:pointer" onclick="App.showConfig('ajuda')" onkeydown="if(event.key==='Enter')this.click()"><div class="icon">❓</div><div class="info"><div class="name">Fixo x Variável</div><div class="meta">Entenda a diferença</div></div><div class="value">›</div></div>
+            <div class="list-item" role="button" tabindex="0" style="cursor:pointer" onclick="App.showConfig('perigo')" onkeydown="if(event.key==='Enter')this.click()"><div class="icon">⚠️</div><div class="info"><div class="name">Zona de perigo</div><div class="meta">Apagar dados</div></div><div class="value">›</div></div>
+          </div>
+          <button id="cfgBack" class="btn secondary" style="display:none;margin-bottom:1rem" onclick="App.showConfig(null)">‹ Voltar</button>
+
+          <div data-cfg="pessoais" class="panel" style="margin-bottom:1.2rem">
             <div class="panel-header"><h3>Dados pessoais</h3></div>
             <div class="form-group">
               <label>Nome</label>
@@ -1866,25 +1888,15 @@ a { color: inherit; text-decoration: none; }
             <button class="btn primary" id="btnSaveProfile">Salvar dados</button>
           </div>
 
-          <div class="panel" style="margin-bottom:1.2rem">
-            <div class="panel-header"><h3>Saldo inicial da carteira</h3>
-              <span class="panel-sub">Quanto você tinha no começo do dia informado</span>
+          <div data-cfg="carteiras" class="panel" style="margin-bottom:1.2rem">
+            <div class="panel-header"><h3>Gerenciar carteiras</h3>
+              <button class="btn secondary btn-sm" onclick="App.showWalletForm()">+ Carteira</button>
             </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label>Saldo (R$)</label>
-                <input type="number" id="cfgOpenValue" step="0.01" placeholder="0,00" />
-              </div>
-              <div class="form-group">
-                <label>Data do saldo</label>
-                <input type="date" id="cfgOpenDate" />
-              </div>
-            </div>
-            <button class="btn primary" onclick="App.saveOpening()">Salvar saldo inicial</button>
-            <button class="btn secondary" onclick="App.removeOpening()">Remover</button>
+            <p class="hint-text">Toque em uma carteira para editar. O saldo do painel soma todas as carteiras.</p>
+            <div id="walletList"></div>
           </div>
 
-          <div class="panel" style="margin-bottom:1.2rem">
+          <div data-cfg="pessoais" class="panel" style="margin-bottom:1.2rem">
             <div class="panel-header"><h3>Senha de acesso</h3>
               <span class="panel-sub">Protege o app ao abrir neste dispositivo</span>
             </div>
@@ -1907,7 +1919,17 @@ a { color: inherit; text-decoration: none; }
             <p id="cfgPassMsg" style="margin-top:0.75rem;font-size:0.85rem"></p>
           </div>
 
-          <div class="panel" style="margin-bottom:1.2rem">
+          <div data-cfg="pessoais" class="panel" style="margin-bottom:1.2rem">
+            <div class="panel-header"><h3>Entrar com a digital</h3>
+              <span class="panel-sub">A senha continua funcionando como reserva</span>
+            </div>
+            <div class="form-group"><label>Confirme sua senha</label><input type="password" id="bioPass" placeholder="Senha atual" /></div>
+            <button class="btn primary" onclick="App.enableBio()">Ativar digital</button>
+            <button class="btn secondary" id="btnBioOff" style="display:none" onclick="App.disableBio()">Desativar</button>
+            <p id="bioMsg" style="margin-top:0.75rem;font-size:0.85rem"></p>
+          </div>
+
+          <div data-cfg="lembrete" class="panel" style="margin-bottom:1.2rem">
             <div class="panel-header"><h3>Lembrete diário</h3>
               <span class="panel-sub">Notificação de contas a pagar (no navegador)</span>
             </div>
@@ -1921,7 +1943,7 @@ a { color: inherit; text-decoration: none; }
             <button class="btn secondary" id="btnTestReminder" style="margin-top:0.75rem">Testar notificação</button>
           </div>
 
-          <div class="panel" style="margin-bottom:1.2rem">
+          <div data-cfg="backup" class="panel" style="margin-bottom:1.2rem">
             <div class="panel-header"><h3>Backup</h3>
               <span class="panel-sub">Salve ou restaure todo o histórico</span>
             </div>
@@ -1939,7 +1961,7 @@ a { color: inherit; text-decoration: none; }
             <p id="backupMsg" style="margin-top:0.75rem;font-size:0.85rem"></p>
           </div>
 
-          <div class="panel" id="pwaPanel">
+          <div data-cfg="app" class="panel" id="pwaPanel">
             <div class="panel-header"><h3>📱 App e atualizações</h3>
               <span class="panel-sub">Instalar · versão · procurar atualizações</span>
             </div>
@@ -1953,7 +1975,7 @@ a { color: inherit; text-decoration: none; }
             <p id="pwaMsg" style="margin-top:0.75rem;font-size:0.85rem;color:var(--text-muted)"></p>
           </div>
 
-          <div class="panel" style="border-color:rgba(239,68,68,0.35)">
+          <div data-cfg="perigo" class="panel" style="border-color:rgba(239,68,68,0.35)">
             <div class="panel-header"><h3 style="color:var(--danger)">Zona de perigo</h3>
               <span class="panel-sub">Ações irreversíveis</span>
             </div>
@@ -1965,7 +1987,7 @@ a { color: inherit; text-decoration: none; }
             <p id="resetMsg" style="margin-top:0.75rem;font-size:0.85rem"></p>
           </div>
         
-          <div class="panel" style="margin-top:1rem">
+          <div data-cfg="agentes" class="panel" style="margin-top:1rem">
             <div class="panel-header">
               <h3>Agentes</h3>
               <button class="btn secondary btn-sm" id="btnAddAgent">+ Agente</button>
@@ -1973,7 +1995,7 @@ a { color: inherit; text-decoration: none; }
             <p class="hint-text">Quem realizou o gasto ou recebimento (Eu, Cônjuge, etc.).</p>
             <div id="agentsList" class="list-compact"></div>
           </div>
-          <div class="panel" style="margin-top:1rem">
+          <div data-cfg="classes" class="panel" style="margin-top:1rem">
             <div class="panel-header">
               <h3>Classes</h3>
               <button class="btn secondary btn-sm" id="btnAddClass">+ Classe</button>
@@ -1981,7 +2003,7 @@ a { color: inherit; text-decoration: none; }
             <p class="hint-text">Classificação do lançamento (Essencial, Lazer, Investimento…).</p>
             <div id="classesList" class="list-compact"></div>
           </div>
-          <div class="panel" style="margin-top:1rem">
+          <div data-cfg="ajuda" class="panel" style="margin-top:1rem">
             <div class="panel-header"><h3>Fixo x Variável</h3></div>
             <p class="hint-text" style="margin:0">
               <strong>Gasto fixo</strong>: se repete todo mês (aluguel, internet, academia). Cadastre em <em>Gastos fixos</em> ou marque “Fixo” no lançamento.<br><br>
@@ -2055,6 +2077,7 @@ a { color: inherit; text-decoration: none; }
             <button class="btn secondary" id="btnImportPreview">Analisar arquivo</button>
             <button class="btn primary" id="btnImportRun" disabled>Confirmar importação</button>
             <button class="btn secondary" onclick="App.undoImports()">Excluir importados</button>
+            <button class="btn secondary" onclick="App.categorizeImported()">Categorizar importados</button>
             <div id="importResult" style="margin-top:1rem"></div>
             <div id="importPreview" class="table-wrapper" style="margin-top:1rem;display:none"></div>
           </div>
@@ -2596,6 +2619,12 @@ const Storage = {
    */
   variableEntries(data) {
     const out = [];
+    const finish = () => out.map(x => {
+      const full = Number(x.value) || 0;
+      const kind = this.expenseKind(data, x);
+      return Object.assign(x, { kind, fullValue: full, cash: x.type === 'transferencia' ? 0 : full,
+        value: kind === 'gasto' ? Math.round((full - this.splitShare(x.split, full)) * 100) / 100 : 0 });
+    });
     (data.variableExpenses || []).forEach(e => {
       const total = parseInt(e.installments, 10) || 1;
       const base = e.dueDate || e.date;
@@ -2614,7 +2643,82 @@ const Storage = {
           status: isPaid ? 'pago' : 'pendente' }));
       }
     });
-    return out;
+    return finish();
+  },
+  // ===== REGRAS: divisão, fatura, transferências e categorias =====
+  isFaturaDesc(desc) { return /pagamento (de |da )?fatura|fatura (do )?cart[aã]o/i.test(String(desc || '')); },
+  expenseKind(data, e) {
+    if (e.type === 'transferencia' || e.transfer) return 'transfer';
+    // Só deixa de contar como gasto se as compras do cartão também estiverem lançadas
+    if (e.cardPayment === true || (e.cardPayment !== false && this.isFaturaDesc(e.description) && (data.cardTransactions || []).length)) return 'fatura';
+    return 'gasto';
+  },
+  splitShare(split, value) {
+    const pct = Math.min(100, Math.max(0, Number(split && split.pct) || 0));
+    return Math.round((Number(value) || 0) * pct) / 100;
+  },
+  getCardsOwn(data, from, to) {
+    return this.cardEntries(data).filter(t => this.inDateRange(t.refDate, from, to)).reduce((s, t) => s + (Number(t.value) || 0), 0);
+  },
+  getFaturaPaid(data, from, to) {
+    return this.variableEntries(data).filter(e => e.kind === 'fatura' && e.status !== 'pendente' && this.inDateRange(e.refDate, from, to))
+      .reduce((s, e) => s + e.cash, 0);
+  },
+  getVariableCash(data, from, to) {
+    return this.variableEntries(data).filter(e => this.inDateRange(e.refDate, from, to)).reduce((s, e) => s + e.cash, 0);
+  },
+  getReimbursed(data, from, to) {
+    return (data.reimbursements || []).filter(r => this.inDateRange(r.date, from, to)).reduce((s, r) => s + (Number(r.value) || 0), 0);
+  },
+  /** Despesas divididas que ainda têm valor a receber */
+  pendingReimb(data) {
+    const limit = this.monthEnd();
+    const got = {};
+    (data.reimbursements || []).forEach(r => (r.alloc || []).forEach(a => { got[a.id] = (got[a.id] || 0) + Math.round(a.value * 100); }));
+    const map = new Map();
+    [...this.variableEntries(data).filter(e => !(e.status === 'pendente' && !e.parceled)), ...this.cardEntries(data)].forEach(e => {
+      if (!e.split || !e.refDate || e.refDate > limit) return;
+      const x = map.get(e.id) || { id: e.id, who: e.split.who, pct: e.split.pct, description: e.description, date: e.date, full: 0, share: 0 };
+      x.full += Math.round(e.fullValue * 100);
+      x.share += Math.round(this.splitShare(e.split, e.fullValue) * 100);
+      map.set(e.id, x);
+    });
+    return [...map.values()].map(x => ({ ...x, full: x.full / 100, share: x.share / 100, pending: (x.share - (got[x.id] || 0)) / 100 }))
+      .filter(x => x.pending > 0.004).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  },
+  merchantKey(desc) {
+    return String(desc || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/^(pagamento com pix|pagamento em loja fisica|pagamento|pix enviado|pix recebido|transferencia recebida|transferencia enviada|compra( no)?( debito| credito)?)\b/, '')
+      .replace(/[\d./-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  },
+  SEED_RULES: [
+    [/equatorial|energisa|enel|cemig|celpa/, 'Moradia', 'Luz'],
+    [/saneamento|cosanpa|sabesp|aguas de/, 'Moradia', 'Água'],
+    [/\b(vivo|claro|tim|oi fibra|internet|telecom)\b/, 'Moradia', 'Internet'],
+    [/panificadora|padaria|supermercado|\bsuper\b|hiper|atacad|mercearia|acougue|\bacai\b|pizza|lanche|restaurante|bebidas|distribuidora/, 'Alimentação', 'Mercado'],
+    [/\bposto\b|combustive|auto ?center|\bpneus?\b|\bmotos?\b|\bpecas\b|\buber\b/, 'Transporte', ''],
+    [/farmacia|drogaria|clinica|laboratorio/, 'Saúde', 'Farmácia'],
+    [/netflix|spotify|youtube|disney/, 'Assinaturas', ''],
+    [/faculdade|escola|curso/, 'Educação', '']
+  ],
+  /** Aplica o que o usuário já ensinou; depois, palavras-chave conhecidas */
+  categorize(data, item, side) {
+    const key = this.merchantKey(item.description);
+    const rule = (data.catRules || {})[side + '|' + key];
+    const own = String(data.settings?.profile?.name || '').trim();
+    if (rule && rule.transfer !== undefined) item.transfer = rule.transfer;
+    else if (own.split(/\s+/).length >= 2 && key && own.split(/\s+/).every(w => key.includes(this.merchantKey(w)))) item.transfer = true;
+    const names = (data.categories || []).map(c => c.name);
+    if (rule && rule.category && names.includes(rule.category)) {
+      item.category = rule.category; item.subcategory = rule.subcategory || '';
+    } else if (side === 'expense') {
+      const hit = this.SEED_RULES.find(r => r[0].test(key));
+      if (hit && names.includes(hit[1])) {
+        const subs = (data.categories.find(c => c.name === hit[1]).subs) || [];
+        item.category = hit[1]; item.subcategory = subs.includes(hit[2]) ? hit[2] : '';
+      }
+    }
+    return item;
   },
   getVariableTotal(data, from, to) {
     return this.variableEntries(data)
@@ -2650,26 +2754,46 @@ const Storage = {
         out.push(Object.assign({}, t, { refDate, currentInstallment: n }));
       }
     });
-    return out;
+    return out.map(x => {
+      const full = Number(x.value) || 0;
+      return Object.assign(x, { fullValue: full, value: Math.round((full - this.splitShare(x.split, full)) * 100) / 100 });
+    });
   },
   getCardsUsed(data, from, to) {
     return this.cardEntries(data)
       .filter(t => this.inDateRange(t.refDate, from, to))
-      .reduce((s, t) => s + (Number(t.value) || 0), 0);
+      .reduce((s, t) => s + t.fullValue, 0);
   },
   getCardUsed(data, cardId, from, to) {
     return this.cardEntries(data)
       .filter(t => t.cardId === cardId && this.inDateRange(t.refDate, from, to))
-      .reduce((s, t) => s + (Number(t.value) || 0), 0);
+      .reduce((s, t) => s + t.fullValue, 0);
   },
   getIncomeTotal(data, from, to) {
     return data.incomes
-      .filter(i => this.inDateRange(i.date, from, to))
+      .filter(i => !i.transfer && this.inDateRange(i.date, from, to))
       .reduce((s, i) => s + (Number(i.value) || 0), 0);
   },
+  getWallets(data) {
+    const st = data.settings || {};
+    if (Array.isArray(st.wallets)) return st.wallets;
+    return st.opening ? [{ id: 'principal', name: 'Carteira principal', value: st.opening.value, date: st.opening.date }] : [];
+  },
+  datedWallets(data) {
+    return this.getWallets(data).filter(w => this.isValidDateStr(w.date) && Number.isFinite(Number(w.value)));
+  },
+  /** Saldo inicial geral: carteiras com a data mais antiga */
   getOpening(data) {
-    const o = data.settings && data.settings.opening;
-    return o && this.isValidDateStr(o.date) && Number.isFinite(Number(o.value)) ? { value: Number(o.value), date: o.date } : null;
+    const list = this.datedWallets(data);
+    if (!list.length) return null;
+    const date = list.map(w => w.date).sort()[0];
+    const value = list.filter(w => w.date === date).reduce((c, w) => c + Math.round(w.value * 100), 0) / 100;
+    return { value, date };
+  },
+  /** Carteiras iniciadas depois: entram no saldo na própria data */
+  laterWallets(data, from, to) {
+    const o = this.getOpening(data);
+    return o ? this.datedWallets(data).filter(w => w.date > o.date && this.inDateRange(w.date, from, to)) : [];
   },
   /** Recebido menos pago entre duas datas (o que está "A pagar" não entra) */
   getCashFlow(data, from, to) {
@@ -2677,7 +2801,9 @@ const Storage = {
     const cents = v => Math.round((Number(v) || 0) * 100);
     let c = 0;
     data.incomes.filter(i => i.status !== 'pendente' && this.inDateRange(i.date, from, to)).forEach(i => { c += cents(i.value); });
-    this.variableEntries(data).filter(e => e.status !== 'pendente' && this.inDateRange(e.refDate, from, to)).forEach(e => { c -= cents(e.value); });
+    this.variableEntries(data).filter(e => e.status !== 'pendente' && this.inDateRange(e.refDate, from, to)).forEach(e => { c -= cents(e.cash); });
+    (data.reimbursements || []).filter(r => this.inDateRange(r.date, from, to)).forEach(r => { c += cents(r.value); });
+    this.laterWallets(data, from, to).forEach(w => { c += cents(w.value); });
     // Fixos: meses já encerrados ficam no histórico; o mês atual usa o status de agora
     const inMonths = m => (!from || m >= from.slice(0, 7)) && (!to || m <= to.slice(0, 7));
     Object.entries(data.fixedPaidHistory || {}).forEach(([m, v]) => { if (inMonths(m)) c -= cents(v); });
@@ -2697,8 +2823,12 @@ const Storage = {
       start = o.value + (since > o.date ? this.getCashFlow(data, o.date, this.dayBefore(since)) : 0);
     }
     const income = this.getIncomeTotal(data, since, to);
-    const gastos = this.getFixedTotal(data) + this.getVariableTotal(data, since, to) + this.getCardsUsed(data, since, to);
-    return { start: Math.round(start * 100) / 100, since, income, gastos, end: Math.round((start + income - gastos) * 100) / 100, opening: o };
+    const gastos = this.getFixedTotal(data) + this.getVariableTotal(data, since, to) + this.getCardsOwn(data, since, to);
+    const cards = this.getCardsUsed(data, since, to), fatura = this.getFaturaPaid(data, since, to);
+    // Da carteira sai o maior entre a fatura paga e as compras ainda por pagar
+    const saidas = this.getFixedTotal(data) + this.getVariableCash(data, since, to) - fatura + Math.max(cards, fatura);
+    const entradas = data.incomes.filter(i => this.inDateRange(i.date, since, to)).reduce((t, i) => t + (Number(i.value) || 0), 0) + this.getReimbursed(data, since, to);
+    return { start: Math.round(start * 100) / 100, since, income, gastos, end: Math.round((start + this.laterWallets(data, since, to).reduce((t, w) => t + Number(w.value), 0) + entradas - saidas) * 100) / 100, opening: o };
   },
   getPaidFixed(data) {
     return data.fixedExpenses.filter(e => e.status === 'pago').reduce((s, e) => s + (Number(e.value) || 0), 0);
@@ -3197,7 +3327,7 @@ const Storage = {
 const ICON_LIST = ['🏠','🍔','🚗','💪','📚','🎮','📺','👕','💵','💻','🛒','📦','💡','💧','🔥','🌐','🚌','⛽','🏥','💊','🎓','✈️','🎬','🎵','📱','💳','🏦','📈','🛡️','🎯','⭐','🚨','👤','👥','👨‍👩‍👧','🐶','🎁','🛠️','🧹','👶','💼','🧾','📌','✅','❌','🔄','💰','💸','📊','🏷️'];
 
 const App = {
-  APP_VERSION: '1.5.7',
+  APP_VERSION: '1.6.0',
   APP_BUILD: '2026-12-25',
 
   data: null,
@@ -3327,6 +3457,7 @@ const App = {
   },
 
   showLockScreen() {
+    this.refreshBio();
     const lock = document.getElementById('lockScreen');
     const app = document.getElementById('appRoot');
     if (lock) lock.classList.remove('hidden');
@@ -3564,31 +3695,252 @@ const App = {
     set('cfgName', p.name);
     set('cfgEmail', p.email);
     set('cfgPhone', p.phone);
-    const open = Storage.getOpening(this.data);
-    set('cfgOpenValue', open ? String(open.value) : '');
-    set('cfgOpenDate', open ? open.date : '');
     const rem = document.getElementById('cfgReminder');
     if (rem) rem.checked = !!this.data.settings.reminderEnabled;
     this.renderAgentsClasses();
   },
 
-  saveOpening() {
-    const raw = document.getElementById('cfgOpenValue').value.trim().replace(',', '.');
-    const date = document.getElementById('cfgOpenDate').value;
-    const value = Number(raw);
-    if (raw === '' || !Number.isFinite(value)) return alert('Informe o saldo (use 0 se não havia dinheiro).');
-    if (!Storage.isValidDateStr(date)) return alert('Informe a data do saldo.');
-    this.data.settings.opening = { value: Math.round(value * 100) / 100, date };
-    if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
-    this.renderAll();
-    alert('Saldo inicial salvo!');
+  renderWallets() {
+    const el = document.getElementById('walletList');
+    if (!el) return;
+    const list = Storage.getWallets(this.data);
+    el.innerHTML = list.length ? list.map(w => `<div class="list-item" role="button" tabindex="0" style="cursor:pointer" data-id="${this.escape(w.id)}" onclick="App.showWalletForm(this.dataset.id)">
+        <div class="icon">👛</div>
+        <div class="info"><div class="name">${this.escape(w.name)}</div>
+        <div class="meta">${w.date ? 'Saldo inicial em ' + this.formatDate(w.date) : 'Sem saldo inicial'}</div></div>
+        <div class="value">${w.date ? this.formatMoney(w.value) : ''}</div></div>`).join('')
+      : '<div class="empty-state">Nenhuma carteira cadastrada</div>';
   },
 
-  removeOpening() {
-    if (!Storage.getOpening(this.data) || !confirm('Remover o saldo inicial?')) return;
+  showWalletForm(id) {
+    const w = Storage.getWallets(this.data).find(x => x.id === id);
+    this.openModal(w ? 'Editar carteira' : 'Nova carteira', `
+      <div class="form-group"><label>Nome</label><input type="text" id="wName" placeholder="Ex.: Mercado Pago" value="${w ? this.escape(w.name) : ''}" /></div>
+      <div class="form-group"><label>Saldo inicial (opcional)</label><input type="text" inputmode="numeric" data-money id="wValue" placeholder="R$ 0,00" value="${w && w.date ? this.moneyInput(w.value) : ''}" /></div>
+      <div class="form-group"><label>Data do saldo (quanto havia no começo desse dia)</label><input type="date" id="wDate" value="${w ? w.date || '' : ''}" /></div>`,
+      `${w ? '<button class="btn secondary" id="wDelete">Excluir</button>' : ''}
+       <button class="btn secondary" onclick="App.closeModal()">Cancelar</button>
+       <button class="btn primary" id="wSave">Salvar</button>`);
+    document.getElementById('wSave').onclick = () => {
+      const name = document.getElementById('wName').value.trim();
+      const raw = document.getElementById('wValue').value;
+      let date = document.getElementById('wDate').value;
+      const value = raw ? this.parseMoney(raw) : 0;
+      if (!name) return alert('Informe o nome da carteira.');
+      if (!Number.isFinite(value)) return alert('Saldo inválido.');
+      if (raw && !date) return alert('Informe a data do saldo.');
+      if (date && !Storage.isValidDateStr(date)) return alert('Data inválida.');
+      const item = { id: w ? w.id : Storage.uid(), name, value, date };
+      const list = Storage.getWallets(this.data);
+      this.saveWallets(w ? list.map(x => x.id === w.id ? item : x) : [...list, item]);
+    };
+    const del = document.getElementById('wDelete');
+    if (del) del.onclick = () => {
+      if (confirm('Excluir esta carteira e o saldo inicial dela? Os lançamentos são mantidos.'))
+        this.saveWallets(Storage.getWallets(this.data).filter(x => x.id !== w.id));
+    };
+  },
+
+  saveWallets(list) {
+    this.data.settings.wallets = list;
     delete this.data.settings.opening;
     if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
-    this.renderSettings(); this.renderAll();
+    this.closeModal(); this.renderAll(); this.renderWallets();
+  },
+
+  // ===== DIVISÃO DE DESPESA E REEMBOLSOS =====
+  splitFields(split) {
+    const names = (this.data.agents || []).map(a => a.name).filter(n => n !== 'Eu');
+    if (split && split.who && !names.includes(split.who)) names.push(split.who);
+    return `<div class="form-row">
+      <div class="form-group"><label>Dividir despesa com</label><select id="sWho"><option value="">Não dividir</option>${names.map(n => `<option value="${this.escape(n)}" ${split && split.who === n ? 'selected' : ''}>${this.escape(n)}</option>`).join('')}</select></div>
+      <div class="form-group"><label>% que vão me devolver</label><input type="number" id="sPct" min="1" max="100" value="${split ? split.pct : 50}" /></div>
+    </div>`;
+  },
+  readSplit() {
+    const who = document.getElementById('sWho')?.value;
+    if (!who) return undefined;
+    const pct = Number(document.getElementById('sPct').value);
+    return { who, pct: pct > 0 && pct <= 100 ? pct : 50 };
+  },
+
+  renderReimb() {
+    const el = document.getElementById('reimbList');
+    if (!el) return;
+    const pend = Storage.pendingReimb(this.data);
+    const people = [...new Set(pend.map(p => p.who))];
+    const sum = list => list.reduce((s, p) => s + Math.round(p.pending * 100), 0) / 100;
+    let html = people.map(who => {
+      const list = pend.filter(p => p.who === who);
+      return `<div class="panel" style="margin-bottom:1.2rem" data-who="${this.escape(who)}">
+        <div class="panel-header"><h3>${this.escape(who)}</h3><span class="panel-sub">A receber: ${this.formatMoney(sum(list))}</span></div>
+        ${list.map(p => `<div class="list-item"><div class="info"><div class="name">${this.escape(p.description)}</div>
+          <div class="meta">${this.formatDate(p.date)} · total ${this.formatMoney(p.full)} · ${p.pct}%</div></div><div class="value">${this.formatMoney(p.pending)}</div></div>`).join('')}
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem">
+          <button class="btn primary" onclick="App.showReimbForm(this.closest('[data-who]').dataset.who)">Marcar como reembolsado</button>
+          <button class="btn secondary" onclick="App.shareReimb(this.closest('[data-who]').dataset.who)">Enviar resumo</button>
+        </div></div>`;
+    }).join('');
+    if (!people.length) html = '<div class="panel" style="margin-bottom:1.2rem"><div class="empty-state">Nada a receber. Ao lançar uma despesa, escolha “Dividir despesa com”.</div></div>';
+    const hist = [...(this.data.reimbursements || [])].sort((a, b) => b.date.localeCompare(a.date));
+    if (hist.length) html += `<div class="panel"><div class="panel-header"><h3>Recebidos</h3></div>${hist.map(r => `<div class="list-item"><div class="info"><div class="name">${this.escape(r.who)}</div>
+        <div class="meta">${this.formatDate(r.date)}</div></div><div class="value">${this.formatMoney(r.value)}</div>
+        <button class="btn-sm" data-id="${this.escape(r.id)}" onclick="App.undoReimb(this.dataset.id)">Desfazer</button></div>`).join('')}</div>`;
+    el.innerHTML = html;
+  },
+
+  reimbSummary(who) {
+    const list = Storage.pendingReimb(this.data).filter(p => p.who === who);
+    const total = list.reduce((s, p) => s + Math.round(p.pending * 100), 0) / 100;
+    return `Reembolso — ${who}\n\n` + list.map(p => `${this.formatDate(p.date)} - ${p.description}: ${this.formatMoney(p.pending)} (${p.pct}% de ${this.formatMoney(p.full)})`).join('\n') + `\n\nTotal: ${this.formatMoney(total)}`;
+  },
+  shareReimb(who) {
+    const text = this.reimbSummary(who);
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  },
+
+  showReimbForm(who, incomeId) {
+    const pend = Storage.pendingReimb(this.data).filter(p => p.who === who);
+    const total = pend.reduce((s, p) => s + Math.round(p.pending * 100), 0) / 100;
+    const incomes = this.data.incomes.filter(i => !i.transfer).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60);
+    this.openModal('Reembolso de ' + who, `
+      <div class="form-group"><label>Esse dinheiro já está nos recebimentos (extrato importado)?</label>
+        <select id="rIncome"><option value="">Não, registrar agora</option>${incomes.map(i => `<option value="${this.escape(i.id)}" ${i.id === incomeId ? 'selected' : ''}>${this.formatDate(i.date)} · ${this.formatMoney(i.value)} · ${this.escape(i.description)}</option>`).join('')}</select></div>
+      <div class="form-row"><div class="form-group"><label>Valor recebido (a receber: ${this.formatMoney(total)})</label><input type="text" inputmode="numeric" data-money id="rValue" value="${this.moneyInput(total)}" /></div>
+      <div class="form-group"><label>Data</label><input type="date" id="rDate" value="${Storage.today()}" /></div></div>`,
+      '<button class="btn secondary" onclick="App.closeModal()">Cancelar</button><button class="btn primary" id="rSave">Confirmar</button>');
+    const sel = document.getElementById('rIncome');
+    const fill = () => {
+      const i = this.data.incomes.find(x => x.id === sel.value);
+      document.getElementById('rValue').value = this.moneyInput(i ? i.value : total);
+      document.getElementById('rDate').value = i ? i.date : Storage.today();
+      document.getElementById('rValue').disabled = document.getElementById('rDate').disabled = !!i;
+    };
+    sel.onchange = fill;
+    if (incomeId) fill();
+    document.getElementById('rSave').onclick = () => {
+      const income = this.data.incomes.find(x => x.id === sel.value);
+      const value = income ? income.value : this.parseMoney(document.getElementById('rValue').value);
+      const date = income ? income.date : document.getElementById('rDate').value;
+      if (!(value > 0) || !Storage.isValidDateStr(date)) return alert('Informe valor e data.');
+      let left = Math.round(value * 100);
+      if (left > Math.round(total * 100)) return alert('O valor é maior que o total a receber de ' + who + ' (' + this.formatMoney(total) + ').');
+      const alloc = [];
+      pend.forEach(p => { const v = Math.min(left, Math.round(p.pending * 100)); if (v > 0) { alloc.push({ id: p.id, value: v / 100 }); left -= v; } });
+      if (income) this.data.incomes = this.data.incomes.filter(x => x.id !== income.id);
+      this.data.reimbursements = [...(this.data.reimbursements || []), { id: Storage.uid(), who, value, date, alloc, income: income || null }];
+      if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
+      this.closeModal(); this.renderAll();
+    };
+  },
+  undoReimb(id) {
+    const r = (this.data.reimbursements || []).find(x => x.id === id);
+    if (!r || !confirm('Desfazer este reembolso?')) return;
+    this.data.reimbursements = this.data.reimbursements.filter(x => x.id !== id);
+    if (r.income) this.data.incomes = [...this.data.incomes, r.income];
+    Storage.save(this.data); this.renderAll();
+  },
+
+  // ===== APRENDIZADO DE CATEGORIAS =====
+  learnRule(side, item, patch) {
+    const key = Storage.merchantKey(item.description);
+    if (!key) return;
+    const k = side + '|' + key;
+    this.data.catRules = { ...(this.data.catRules || {}), [k]: { ...((this.data.catRules || {})[k] || {}), ...patch } };
+    const list = side === 'expense' ? this.data.variableExpenses : this.data.incomes;
+    const same = list.filter(e => e.id !== item.id && Storage.merchantKey(e.description) === key &&
+      (patch.transfer !== undefined ? !!e.transfer !== patch.transfer : (e.category || 'Outros') === 'Outros'));
+    if (same.length && confirm(`Aplicar também a ${same.length} outro(s) lançamento(s) parecido(s)?`)) same.forEach(e => Object.assign(e, patch));
+  },
+  categorizeImported() {
+    let n = 0;
+    [['expense', this.data.variableExpenses], ['income', this.data.incomes]].forEach(([side, list]) => {
+      list.filter(e => (e.tags || []).includes('importado')).forEach(e => {
+        const before = (e.category || 'Outros') + '|' + !!e.transfer;
+        const next = Storage.categorize(this.data, { ...e }, side);
+        if ((e.category || 'Outros') !== 'Outros') { next.category = e.category; next.subcategory = e.subcategory; }
+        if ((next.category || 'Outros') + '|' + !!next.transfer !== before) { Object.assign(e, next); n++; }
+      });
+    });
+    if (n) Storage.save(this.data);
+    this.renderAll();
+    alert(n ? `${n} lançamento(s) organizados. Os demais continuam em “Outros”: ao editar um, o app aprende.` : 'Nada novo para categorizar. Edite um lançamento para o app aprender.');
+  },
+
+  // ===== BIOMETRIA (a senha continua valendo) =====
+  BIO_KEY: 'finance_bio',
+  b64(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))); },
+  unb64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); },
+  bioStored() { try { return JSON.parse(localStorage.getItem(this.BIO_KEY) || 'null'); } catch (_) { return null; } },
+  async bioSecret(credId, salt) {
+    const cred = await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)), userVerification: 'required',
+      allowCredentials: [{ type: 'public-key', id: credId }], extensions: { prf: { eval: { first: salt } } } } });
+    const out = cred.getClientExtensionResults().prf?.results?.first;
+    if (!out) throw new Error('unsupported');
+    return crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', out), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  },
+  async enableBio() {
+    const msg = document.getElementById('bioMsg');
+    const pass = document.getElementById('bioPass').value;
+    const say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? 'var(--danger)' : 'var(--success)'; };
+    if (!window.PublicKeyCredential || !window.isSecureContext) return say('Este aparelho ou endereço não permite biometria. Use o app publicado (https).', true);
+    if (!this.data.settings.passwordHash || !(await Storage.verifyPassword(pass, this.data.settings)).ok) return say('Senha incorreta.', true);
+    try {
+      const salt = crypto.getRandomValues(new Uint8Array(32));
+      const made = await navigator.credentials.create({ publicKey: {
+        rp: { name: 'Finance' }, challenge: crypto.getRandomValues(new Uint8Array(32)),
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'finance', displayName: this.data.settings.profile?.name || 'Finance' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+        extensions: { prf: {} } } });
+      const key = await this.bioSecret(made.rawId, salt);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(pass));
+      localStorage.setItem(this.BIO_KEY, JSON.stringify({ cred: this.b64(made.rawId), salt: this.b64(salt), iv: this.b64(iv), ct: this.b64(ct) }));
+      document.getElementById('bioPass').value = '';
+      say('Digital ativada neste aparelho.');
+    } catch (e) {
+      say(e.message === 'unsupported' ? 'Este celular ou navegador não oferece o recurso necessário. Continue usando a senha.' : 'Não foi possível ativar a digital.', true);
+    }
+    this.refreshBio();
+  },
+  disableBio() {
+    localStorage.removeItem(this.BIO_KEY);
+    this.refreshBio();
+  },
+  refreshBio() {
+    const on = !!this.bioStored();
+    const b = document.getElementById('btnBio'); if (b) b.style.display = on ? '' : 'none';
+    const off = document.getElementById('btnBioOff'); if (off) off.style.display = on ? '' : 'none';
+  },
+  async loginBio() {
+    const s = this.bioStored();
+    const err = document.getElementById('loginError');
+    if (!s) return;
+    let pass;
+    try {
+      const key = await this.bioSecret(this.unb64(s.cred), this.unb64(s.salt));
+      pass = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: this.unb64(s.iv) }, key, this.unb64(s.ct)));
+    } catch (_) { err.textContent = 'Biometria não confirmada. Use a senha.'; return; }
+    // Se a senha mudou desde a ativação, a biometria é desligada
+    const check = Storage._pendingEnvelope ? await Storage.unlockEnvelope(Storage._pendingEnvelope, pass) : await Storage.verifyPassword(pass, this.data.settings);
+    if (!check.ok) { this.disableBio(); err.textContent = 'A senha mudou. Entre com a senha e ative a digital novamente.'; return; }
+    document.getElementById('loginPassword').value = pass;
+    await this.doLogin();
+    document.getElementById('loginPassword').value = '';
+  },
+
+  // ===== MENU DE CONFIGURAÇÕES =====
+  showConfig(key) {
+    document.querySelectorAll('#section-configuracoes [data-cfg]').forEach(p => { p.style.display = p.dataset.cfg === key ? '' : 'none'; });
+    const menu = document.getElementById('cfgMenu');
+    const back = document.getElementById('cfgBack');
+    if (menu) menu.style.display = key ? 'none' : '';
+    if (back) back.style.display = key ? '' : 'none';
+    if (key === 'carteiras') this.renderWallets();
+    if (key === 'pessoais') this.refreshBio();
   },
 
   saveProfile() {
@@ -3653,6 +4005,7 @@ const App = {
       Storage.createSession();
       msg.style.color = 'var(--success)';
       msg.textContent = 'Senha alterada e dados re-cifrados (AES-GCM)';
+      this.disableBio();
       document.getElementById('cfgPassCurrent').value = '';
       document.getElementById('cfgPassNew').value = '';
       document.getElementById('cfgPassNew2').value = '';
@@ -3688,6 +4041,7 @@ const App = {
     localStorage.setItem(Storage.KEY, JSON.stringify(this.data));
     msg.style.color = 'var(--success)';
     msg.textContent = 'Senha removida';
+    this.disableBio();
   },
 
   toggleReminder(enabled) {
@@ -3861,6 +4215,7 @@ const App = {
     }
     localStorage.removeItem(Storage.KEY);
     Storage.removeAllCopies();
+    this.disableBio();
     Storage.clearSession();
     Storage.clearDataKey();
     Storage._pendingEnvelope = null;
@@ -4031,6 +4386,7 @@ const App = {
     this.data.variableExpenses = [];
     this.data.incomes = [];
     this.data.cardTransactions = [];
+    this.data.reimbursements = [];
     Storage.save(this.data);
     this.renderAll();
     const msg = document.getElementById('resetMsg');
@@ -4042,6 +4398,7 @@ const App = {
     if (!confirm('Confirma mesmo? Todos os dados serão perdidos.')) return;
     localStorage.removeItem(Storage.KEY);
     Storage.removeAllCopies();
+    this.disableBio();
     Storage.clearSession();
     location.reload();
   },
@@ -4130,6 +4487,7 @@ const App = {
       lancamentos: 'Lançamentos',
       orcamento: 'Orçamento',
       recebimentos: 'Recebimentos',
+      reembolsos: 'Reembolsos',
       cofrinhos: 'Cofrinhos / Metas',
       relatorios: 'Relatórios',
       categorias: 'Categorias e Subcategorias',
@@ -4139,13 +4497,24 @@ const App = {
     document.getElementById('pageTitle').textContent = titles[section] || 'Dashboard';
     document.getElementById('sidebar').classList.remove('open');
     document.getElementById('sidebarOverlay').classList.remove('open');
+    if (section === 'configuracoes') this.showConfig(null);
     this.renderSection(section);
   },
 
+  moneyInput(v) {
+    if (v === '' || v == null || !Number.isFinite(Number(v))) return '';
+    return (Number(v) < 0 ? '-' : '') + 'R$ ' + Math.abs(Number(v)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  },
+  /** Digitação estilo banco: os dois últimos dígitos são os centavos */
+  maskMoney(el) {
+    const neg = el.value.includes('-');
+    const digits = el.value.replace(/\D/g, '').slice(0, 13);
+    el.value = digits ? this.moneyInput((neg ? -1 : 1) * Number(digits) / 100) : (neg ? '-' : '');
+  },
   parseMoney(raw) {
     if (raw == null || raw === '') return NaN;
     let s = String(raw).trim().replace(/R\$\s?/gi, '').replace(/\s/g, '');
-    if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^-?\d+,\d+$/.test(s)) {
+    if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^-?\d+,\d+$/.test(s) || /^-?\d{1,3}(\.\d{3})+$/.test(s)) {
       s = s.replace(/\./g, '').replace(',', '.');
     } else {
       s = s.replace(',', '.');
@@ -4276,6 +4645,7 @@ const App = {
     this.renderCategories();
     this.renderReports();
     this.renderLancamentos();
+    this.renderReimb();
   },
 
   renderSection(section) {
@@ -4285,6 +4655,7 @@ const App = {
       'gastos-variaveis': () => this.renderVariable(),
       cartoes: () => { this.renderCards(); this.renderCardTx(); },
       recebimentos: () => this.renderIncomes(),
+      reembolsos: () => this.renderReimb(),
       cofrinhos: () => this.renderGoals(),
       lancamentos: () => this.renderLancamentos(),
       relatorios: () => this.renderReports(),
@@ -4312,15 +4683,17 @@ const App = {
     const from = this.dateFrom, to = this.dateTo;
     const totalFixed = Storage.getFixedTotal(d);
     const totalVar = Storage.getVariableTotal(d, from, to);
-    const totalCards = Storage.getCardsUsed(d, from, to);
+    const totalCards = Storage.getCardsOwn(d, from, to);
+    const faturaPaga = Storage.getFaturaPaid(d, from, to);
     const totalGastos = totalFixed + totalVar + totalCards;
     const totalReceb = Storage.getIncomeTotal(d, from, to);
     const periodo = Storage.getPeriodBalance(d, from, to);
-    const saldo = periodo.opening ? periodo.end : totalReceb - totalGastos;
+    const saldo = periodo.end;
     const variaveis = Storage.variableEntries(d).filter(e => Storage.inDateRange(e.refDate, from, to));
     const soma = list => list.reduce((s, e) => s + (Number(e.value) || 0), 0);
-    const pago = Storage.getPaidFixed(d) + soma(variaveis.filter(e => e.status !== 'pendente'));
-    const falta = Storage.getPendingFixed(d) + soma(variaveis.filter(e => e.status === 'pendente')) + totalCards;
+    const faltaCartao = Math.max(0, totalCards - faturaPaga);
+    const pago = Storage.getPaidFixed(d) + soma(variaveis.filter(e => e.status !== 'pendente')) + totalCards - faltaCartao;
+    const falta = Storage.getPendingFixed(d) + soma(variaveis.filter(e => e.status === 'pendente')) + faltaCartao;
 
     document.getElementById('dashTotalGastos').textContent = this.formatMoney(totalGastos);
     document.getElementById('dashTotalRecebimentos').textContent = this.formatMoney(totalReceb);
@@ -4333,7 +4706,8 @@ const App = {
       : Storage.getCashFlow(d, from, to);
     document.getElementById('dashSaldoDisponivel').textContent = this.formatMoney(Math.round(disponivel * 100) / 100);
     const sub = document.getElementById('dashSaldo').parentElement.querySelector('.stat-sub');
-    if (sub) sub.textContent = open ? 'Saldo inicial + Recebimentos − Gastos' : 'Recebimentos − Gastos';
+    const areceber = Storage.pendingReimb(d).reduce((t, p) => t + p.pending, 0);
+    if (sub) sub.textContent = (open ? 'Saldo inicial + Recebimentos − Gastos' : 'Recebimentos − Gastos') + (areceber ? ' · a receber ' + this.formatMoney(areceber) : '');
     this.renderWeekPay();
     this.renderMonthCompare();
     this.renderBudgetAlerts();
@@ -4365,9 +4739,12 @@ const App = {
     const d = this.data;
     const p = Storage.getPeriodBalance(d, from, to);
     const moves = [];
+    const cardsTotal = Storage.getCardsUsed(d, p.since, to), fatura = Storage.getFaturaPaid(d, p.since, to);
     d.incomes.forEach(i => moves.push([i.date, Number(i.value) || 0]));
-    Storage.variableEntries(d).forEach(e => moves.push([e.refDate, -(Number(e.value) || 0)]));
-    Storage.cardEntries(d).forEach(t => moves.push([t.refDate, -(Number(t.value) || 0)]));
+    Storage.variableEntries(d).forEach(e => { if (e.kind !== 'fatura' || fatura >= cardsTotal) moves.push([e.refDate, -e.cash]); });
+    if (cardsTotal > fatura) Storage.cardEntries(d).forEach(t => moves.push([t.refDate, -t.fullValue]));
+    (d.reimbursements || []).forEach(r => moves.push([r.date, Number(r.value) || 0]));
+    Storage.laterWallets(d, p.since, to).forEach(w => moves.push([w.date, Number(w.value) || 0]));
     const inside = moves.filter(m => m[0] && Storage.inDateRange(m[0], p.since, to)).sort((a, b) => a[0].localeCompare(b[0]));
     const first = from || (inside[0] && inside[0][0]) || Storage.monthStart();
     const last = to || (inside.length && inside[inside.length - 1][0]) || Storage.monthEnd();
@@ -4526,8 +4903,8 @@ const App = {
         category: e.category || 'Outros',
         subcategory: e.subcategory || '',
         account: 'Carteira',
-        value: Number(e.value) || 0,
-        type: 'despesa',
+        value: e.kind === 'gasto' ? e.value : e.fullValue,
+        type: e.kind === 'gasto' ? 'despesa' : e.kind === 'fatura' ? 'fatura' : 'transferencia',
         status: e.status === 'pendente' ? 'pendente' : 'pago',
         source: 'variable',
         id: e.id
@@ -4568,7 +4945,7 @@ const App = {
         subcategory: e.subcategory || '',
         account: 'Carteira',
         value: Number(e.value) || 0,
-        type: 'receita',
+        type: e.transfer ? 'transferencia' : 'receita',
         status: 'pago',
         source: 'income',
         id: e.id
@@ -5023,7 +5400,7 @@ const App = {
         <input type="text" id="fName" value="${item?this.escape(item.name):''}" placeholder="Ex: Aluguel" /></div>
       <div class="form-row">
         <div class="form-group"><label>Valor (R$) *</label>
-          <input type="number" id="fValue" step="0.01" min="0" value="${item?item.value:''}" /></div>
+          <input type="text" inputmode="numeric" data-money id="fValue" placeholder="R$ 0,00" value="${item?this.moneyInput(item.value):''}" /></div>
         <div class="form-group"><label>Dia do vencimento</label>
           <input type="number" id="fDay" min="1" max="31" value="${item?item.day:5}" /></div>
       </div>
@@ -5079,7 +5456,7 @@ const App = {
     tbody.innerHTML = list.map(e => `
       <tr>
         <td><strong>${this.catIcon(e.category)} ${this.escape(e.description)}${e.parceled ? ` (${e.currentInstallment}/${e.installments})` : ''}</strong></td>
-        <td>${this.formatMoney(e.value)}</td>
+        <td>${this.formatMoney(e.fullValue)}</td>
         <td>${this.formatDate(e.refDate)}</td>
         <td>${this.escape(e.category||'')}</td>
         <td>${this.escape(e.subcategory||'—')}</td>
@@ -5119,7 +5496,7 @@ const App = {
         <input type="text" id="vDesc" value="${item?this.escape(item.description):''}" placeholder="Ex: Uber, farmácia..." /></div>
       <div class="form-row">
         <div class="form-group"><label>Valor (R$)</label>
-          <input type="number" id="vValue" step="0.01" min="0" value="${item?item.value:''}" /></div>
+          <input type="text" inputmode="numeric" data-money id="vValue" placeholder="R$ 0,00" value="${item?this.moneyInput(item.value):''}" /></div>
         <div class="form-group"><label>Data</label>
           <input type="date" id="vDate" value="${item?item.date:Storage.today()}" /></div>
       </div>
@@ -5128,7 +5505,8 @@ const App = {
           <select id="vCategory" onchange="App.updateSubs('vCategory','vSub')">${this.catOptions('expense', cat)}</select></div>
         <div class="form-group"><label>Subcategoria</label>
           <select id="vSub">${this.subOptions(cat, item?.subcategory)}</select></div>
-      </div>`;
+      </div>
+      ${this.splitFields(item?.split)}`;
     this.openModal(item?'Editar lançamento':'Novo lançamento de gasto', body,
       `<button class="btn secondary" onclick="App.closeModal()">Cancelar</button>
        <button class="btn primary" onclick="App.saveVariable()">${item?'Salvar':'Adicionar'}</button>`);
@@ -5143,16 +5521,20 @@ const App = {
     const category = document.getElementById('vCategory').value;
     const subcategory = document.getElementById('vSub').value;
     if (!description) return alert('Informe a descrição');
+    const split = this.readSplit();
+    let learn = null;
     if (this.editingId) {
       const idx = this.data.variableExpenses.findIndex(e => e.id === this.editingId);
       if (idx >= 0) {
         const old = this.data.variableExpenses[idx];
         const moved = old.installments > 1 && old.date !== date;
-        this.data.variableExpenses[idx] = { ...old, description, value, date, category, subcategory, ...(moved ? { dueDate: '' } : {}) };
+        this.data.variableExpenses[idx] = { ...old, description, value, date, category, subcategory, split, ...(moved ? { dueDate: '' } : {}) };
+        if (old.category !== category || old.subcategory !== subcategory) learn = this.data.variableExpenses[idx];
       }
     } else {
-      this.data.variableExpenses.push({ id: Storage.uid(), description, value, date, category, subcategory });
+      this.data.variableExpenses.push({ id: Storage.uid(), description, value, date, category, subcategory, split });
     }
+    if (learn && category !== 'Outros') this.learnRule('expense', learn, { category, subcategory });
     const ok = Storage.save(this.data);
     if (ok === false) return alert('Não foi possível salvar. Verifique o espaço do navegador.');
     this.closeModal(); this.renderAll();
@@ -5190,7 +5572,7 @@ const App = {
         <input type="text" id="iDesc" value="${item?this.escape(item.description):''}" placeholder="Ex: Salário..." /></div>
       <div class="form-row">
         <div class="form-group"><label>Valor (R$)</label>
-          <input type="number" id="iValue" step="0.01" min="0" value="${item?item.value:''}" /></div>
+          <input type="text" inputmode="numeric" data-money id="iValue" placeholder="R$ 0,00" value="${item?this.moneyInput(item.value):''}" /></div>
         <div class="form-group"><label>Data</label>
           <input type="date" id="iDate" value="${item?item.date:Storage.today()}" /></div>
       </div>
@@ -5216,7 +5598,11 @@ const App = {
     if (!description) return alert('Informe a descrição');
     if (this.editingId) {
       const idx = this.data.incomes.findIndex(e => e.id === this.editingId);
-      if (idx >= 0) this.data.incomes[idx] = { ...this.data.incomes[idx], description, value, date, category, subcategory };
+      if (idx >= 0) {
+        const old = this.data.incomes[idx];
+        this.data.incomes[idx] = { ...old, description, value, date, category, subcategory };
+        if (old.category !== category && category !== 'Outros') this.learnRule('income', this.data.incomes[idx], { category, subcategory });
+      }
     } else {
       this.data.incomes.push({ id: Storage.uid(), description, value, date, category, subcategory });
     }
@@ -5268,7 +5654,7 @@ const App = {
       return `<tr>
         <td>${card?.icon||'💳'} ${this.escape(card?.name || '—')}</td>
         <td><strong>${this.escape(t.description)}</strong></td>
-        <td>${this.formatMoney(t.value)}</td>
+        <td>${this.formatMoney(t.fullValue)}</td>
         <td>${this.formatDate(t.date)}</td>
         <td>${this.catIcon(t.category)} ${this.escape(t.category||'')}${t.subcategory?' / '+this.escape(t.subcategory):''}</td>
         <td>${parc}</td>
@@ -5292,7 +5678,7 @@ const App = {
       <div class="form-group"><label>Banco</label>
         <input type="text" id="cBank" value="${item?this.escape(item.bank||''):''}" placeholder="Ex: Nubank" /></div>
       <div class="form-group"><label>Limite (R$)</label>
-        <input type="number" id="cLimit" step="0.01" min="0" value="${item?item.limit:''}" /></div>
+        <input type="text" inputmode="numeric" data-money id="cLimit" placeholder="R$ 0,00" value="${item?this.moneyInput(item.limit):''}" /></div>
       <div class="form-row">
         <div class="form-group"><label>Dia de fechamento da fatura</label>
           <input type="number" id="cClosing" min="1" max="31" value="${item?item.closingDay||3:3}" />
@@ -5310,7 +5696,7 @@ const App = {
     const name = document.getElementById('cName').value.trim();
     const bank = document.getElementById('cBank').value.trim();
     const icon = document.getElementById('cIcon').value.trim() || '💳';
-    const limit = parseFloat(document.getElementById('cLimit').value) || 0;
+    const limit = this.parseMoney(document.getElementById('cLimit').value) || 0;
     const closingDay = parseInt(document.getElementById('cClosing').value) || 3;
     const dueDay = parseInt(document.getElementById('cDue').value) || 10;
     if (!name) return alert('Informe o nome');
@@ -5336,7 +5722,7 @@ const App = {
         <input type="text" id="ctDesc" value="${item?this.escape(item.description):''}" placeholder="Ex: Amazon..." /></div>
       <div class="form-row">
         <div class="form-group"><label>Valor (R$)</label>
-          <input type="number" id="ctValue" step="0.01" min="0" value="${item?item.value:''}" /></div>
+          <input type="text" inputmode="numeric" data-money id="ctValue" placeholder="R$ 0,00" value="${item?this.moneyInput(item.value):''}" /></div>
         <div class="form-group"><label>Data</label>
           <input type="date" id="ctDate" value="${item?item.date:Storage.today()}" /></div>
       </div>
@@ -5351,7 +5737,8 @@ const App = {
           <input type="number" id="ctParc" min="1" max="48" value="${item?item.installments||1:1}" /></div>
         <div class="form-group"><label>Parcela atual</label>
           <input type="number" id="ctParcAtual" min="1" max="48" value="${item?item.currentInstallment||1:1}" /></div>
-      </div>`;
+      </div>
+      ${this.splitFields(item?.split)}`;
     this.openModal(item?'Editar lançamento no cartão':'Novo lançamento no cartão', body,
       `<button class="btn secondary" onclick="App.closeModal()">Cancelar</button>
        <button class="btn primary" onclick="App.saveCardTx()">${item?'Salvar':'Adicionar'}</button>`);
@@ -5376,9 +5763,9 @@ const App = {
     if (!this.data.cardTransactions) this.data.cardTransactions = [];
     if (this.editingId) {
       const idx = this.data.cardTransactions.findIndex(e => e.id === this.editingId);
-      if (idx >= 0) this.data.cardTransactions[idx] = { ...this.data.cardTransactions[idx], cardId, description, value, date, category, subcategory, installments, currentInstallment };
+      if (idx >= 0) this.data.cardTransactions[idx] = { ...this.data.cardTransactions[idx], cardId, description, value, date, category, subcategory, installments, currentInstallment, split: this.readSplit() };
     } else {
-      this.data.cardTransactions.push({ id: Storage.uid(), cardId, description, value, date, category, subcategory, installments, currentInstallment });
+      this.data.cardTransactions.push({ id: Storage.uid(), cardId, description, value, date, category, subcategory, installments, currentInstallment, split: this.readSplit() });
     }
     const ok = Storage.save(this.data);
     if (ok === false) return alert('Não foi possível salvar. Verifique o espaço do navegador.');
@@ -5417,9 +5804,9 @@ const App = {
         <input type="text" id="gName" value="${item?this.escape(item.name):''}" /></div>
       <div class="form-row">
         <div class="form-group"><label>Valor atual (R$)</label>
-          <input type="number" id="gCurrent" step="0.01" min="0" value="${item?item.current:0}" /></div>
+          <input type="text" inputmode="numeric" data-money id="gCurrent" placeholder="R$ 0,00" value="${item?this.moneyInput(item.current):''}" /></div>
         <div class="form-group"><label>Meta (R$)</label>
-          <input type="number" id="gTarget" step="0.01" min="0" value="${item?item.target:''}" /></div>
+          <input type="text" inputmode="numeric" data-money id="gTarget" placeholder="R$ 0,00" value="${item?this.moneyInput(item.target):''}" /></div>
       </div>
       <div class="form-group"><label>Ícone (emoji)</label>
         <input type="text" id="gIcon" value="${item?item.icon||'🎯':'🎯'}" maxlength="4" style="font-size:1.3rem" /></div>`;
@@ -5430,8 +5817,8 @@ const App = {
 
   saveGoal() {
     const name = document.getElementById('gName').value.trim();
-    const current = parseFloat(document.getElementById('gCurrent').value) || 0;
-    const target = parseFloat(document.getElementById('gTarget').value) || 0;
+    const current = this.parseMoney(document.getElementById('gCurrent').value) || 0;
+    const target = this.parseMoney(document.getElementById('gTarget').value) || 0;
     const icon = document.getElementById('gIcon').value.trim() || '🎯';
     if (!name) return alert('Informe o nome');
     if (this.editingId) {
@@ -5482,7 +5869,7 @@ const App = {
         <div class="icon">${this.catIcon(tx.category)}</div>
         <div class="info">
           <div class="name">${this.escape(tx.description || tx.category)}</div>
-          <div class="meta">${this.formatDate(tx.date)} · ${this.escape(tx.category)}${tx.subcategory ? ' / ' + this.escape(tx.subcategory) : ''} · ${this.escape(tx.account || 'Carteira')}${tx.status && tx.status !== 'pago' ? ' · ' + tx.status : ''}</div>
+          <div class="meta">${this.formatDate(tx.date)} · ${this.escape(tx.category)}${tx.subcategory ? ' / ' + this.escape(tx.subcategory) : ''} · ${this.escape(tx.account || 'Carteira')}${tx.type === 'transferencia' ? ' · transferência (não conta)' : tx.type === 'fatura' ? ' · fatura (não conta como gasto)' : ''}${tx.status && tx.status !== 'pago' ? ' · ' + tx.status : ''}</div>
         </div>
         <div class="value" style="color:${color}">${sign} ${this.formatMoney(tx.value)}</div>
       </div>`;
@@ -5502,6 +5889,28 @@ const App = {
       footer.prepend(b);
     };
     if (canFlip) add(flip, () => this.flipLancamento(type, id));
+    const record = type === 'variable' ? this.data.variableExpenses.find(e => e.id === id) : type === 'income' ? this.data.incomes.find(e => e.id === id) : null;
+    const done = () => { Storage.save(this.data); this.closeModal(); this.renderAll(); };
+    if (record) {
+      const side = type === 'variable' ? 'expense' : 'income';
+      add(record.transfer ? 'Não é transferência' : 'É transferência minha', () => {
+        record.transfer = !record.transfer;
+        this.learnRule(side, record, { transfer: record.transfer });
+        done();
+      });
+    }
+    if (type === 'variable' && record && (Storage.isFaturaDesc(record.description) || record.cardPayment)) {
+      const neutral = Storage.expenseKind(this.data, record) === 'fatura';
+      add(neutral ? 'Contar como gasto' : 'Não contar (fatura)', () => { record.cardPayment = !neutral; done(); });
+    }
+    if (type === 'income') {
+      const people = [...new Set(Storage.pendingReimb(this.data).map(p => p.who))];
+      if (people.length) add('É reembolso', () => {
+        const who = people.length === 1 ? people[0] : prompt('Reembolso de quem? ' + people.join(', '), people[0]);
+        if (!people.includes(who)) return;
+        this.closeModal(); this.showReimbForm(who, id);
+      });
+    }
     add('Excluir', () => {
       const n = this.data[{ fixed: 'fixedExpenses', variable: 'variableExpenses', income: 'incomes', cardTx: 'cardTransactions' }[type]];
       const before = n.length;
@@ -5553,12 +5962,13 @@ const App = {
       </div>
       <div class="form-grid-2">
         <div class="form-group"><label>Valor (R$)</label>
-          <input type="number" id="fLancValue" step="0.01" min="0" placeholder="0,00" />
+          <input type="text" inputmode="numeric" data-money id="fLancValue" placeholder="R$ 0,00" />
         </div>
         <div class="form-group"><label>Data</label>
           <input type="date" id="fLancDate" value="${today}" />
         </div>
       </div>
+      <div id="splitWrap">${this.splitFields()}</div>
       <div class="form-group"><label>Status</label>
         <div class="paid-toggle">
           <button type="button" id="btnPaidYes" class="active-paid">Pago</button>
@@ -5697,8 +6107,7 @@ const App = {
       try {
         const tipo = document.getElementById('fLancType').value;
         let desc = document.getElementById('fLancDesc').value.trim();
-        const rawVal = (document.getElementById('fLancValue').value || '').toString().replace(',', '.');
-        const value = parseFloat(rawVal);
+        const value = this.parseMoney(document.getElementById('fLancValue').value);
         let date = document.getElementById('fLancDate').value;
         const cat = document.getElementById('fLancCat').value;
         const sub = document.getElementById('fLancSub').value;
@@ -5735,6 +6144,7 @@ const App = {
           currentInstallment: 1,
           image: image && image.startsWith('data:') ? image : '',
           type: tipo,
+          split: tipo === 'despesa' ? this.readSplit() : undefined,
           tags: [...(document.getElementById('fLancTags')?.selectedOptions || [])].map(o => o.value)
         };
         // Roteamento estrito por tipo — evita receita salva como despesa
@@ -5891,14 +6301,14 @@ const App = {
       d.fixedExpenses.filter(e => e.status === 'pago').forEach(e => {
         items.push({ date: '', description: e.name, category: e.category, value: e.value, status: 'pago', source: 'fixo' });
       });
-      Storage.variableEntries(d).filter(e => (e.status || 'pago') === 'pago' && Storage.inDateRange(e.refDate, from, to)).forEach(e => {
+      Storage.variableEntries(d).filter(e => e.kind === 'gasto' && (e.status || 'pago') === 'pago' && Storage.inDateRange(e.refDate, from, to)).forEach(e => {
         items.push({ date: e.refDate, description: e.description, category: e.category, value: e.value, status: 'pago', source: 'variável' });
       });
     } else {
       d.fixedExpenses.filter(e => e.status !== 'pago').forEach(e => {
         items.push({ date: 'Dia ' + e.day, description: e.name, category: e.category, value: e.value, status: e.status, source: 'fixo' });
       });
-      Storage.variableEntries(d).filter(e => e.status === 'pendente' && Storage.inDateRange(e.refDate, from, to)).forEach(e => {
+      Storage.variableEntries(d).filter(e => e.kind === 'gasto' && e.status === 'pendente' && Storage.inDateRange(e.refDate, from, to)).forEach(e => {
         items.push({ date: e.refDate, description: e.description, category: e.category, value: e.value, status: 'pendente', source: 'variável' });
       });
       Storage.cardEntries(d).filter(t => Storage.inDateRange(t.refDate, from, to)).forEach(t => {
@@ -6008,14 +6418,14 @@ const App = {
     const opts = cats.map(c => `<option value="${this.escape(c.name)}" ${item && item.category===c.name?'selected':''}>${c.icon||''} ${this.escape(c.name)}</option>`).join('');
     const body = `
       <div class="form-group"><label>Categoria</label><select id="fBudCat">${opts}</select></div>
-      <div class="form-group"><label>Limite mensal (R$)</label><input type="number" id="fBudLimit" step="0.01" min="0" value="${item?item.limit:''}" /></div>
+      <div class="form-group"><label>Limite mensal (R$)</label><input type="text" inputmode="numeric" data-money id="fBudLimit" placeholder="R$ 0,00" value="${item?this.moneyInput(item.limit):''}" /></div>
     `;
     this.openModal(item?'Editar orçamento':'Novo limite mensal', body,
       `<button class="btn secondary" id="modalCancel">Cancelar</button><button class="btn primary" id="modalSave">Salvar</button>`);
     document.getElementById('modalCancel').onclick = () => this.closeModal();
     document.getElementById('modalSave').onclick = () => {
       const category = document.getElementById('fBudCat').value;
-      const limit = parseFloat(document.getElementById('fBudLimit').value);
+      const limit = this.parseMoney(document.getElementById('fBudLimit').value);
       if (!category || !limit || limit <= 0) { alert('Informe categoria e limite'); return; }
       if (!this.data.budgets) this.data.budgets = [];
       if (item) { item.category = category; item.limit = limit; }
@@ -6079,7 +6489,7 @@ const App = {
       if (!d) return;
       const dt = new Date(d + 'T12:00:00');
       if (dt >= new Date(now.toDateString()) && dt <= end) {
-        items.push({ label: e.description || e.category, date: this.formatDate(d), value: e.value, category: e.category, status: 'pendente' });
+        items.push({ label: e.description || e.category, date: this.formatDate(d), value: e.fullValue, category: e.category, status: 'pendente' });
       }
     });
     const rangeEl = document.getElementById('weekPayRange');
@@ -6194,7 +6604,7 @@ const App = {
     let added = 0, skipped = 0, errors = 0;
     try {
       const existing = new Set(
-        [...(this.data.variableExpenses || []), ...(this.data.incomes || [])]
+        [...(this.data.variableExpenses || []), ...(this.data.incomes || []), ...(this.data.reimbursements || []).map(x => x.income).filter(Boolean)]
           .map(e => this._itemKey(e))
       );
       const newVar = [...(this.data.variableExpenses || [])];
@@ -6227,6 +6637,7 @@ const App = {
           tags: ['importado'],
           ...(r.ref ? { importRef: r.ref } : {})
         };
+        if (!defCat) Storage.categorize(this.data, item, tipo === 'receita' ? 'income' : 'expense');
         if (tipo === 'receita') newInc.push(item);
         else newVar.push(item);
         added++;
@@ -6309,7 +6720,7 @@ const App = {
       }
 
       const existing = new Set(
-        [...(this.data.variableExpenses || []), ...(this.data.incomes || [])]
+        [...(this.data.variableExpenses || []), ...(this.data.incomes || []), ...(this.data.reimbursements || []).map(x => x.income).filter(Boolean)]
           .map(e => this._itemKey(e))
       );
       const mode = document.getElementById('importDefaultType')?.value || 'auto';
@@ -7101,6 +7512,7 @@ self.addEventListener('fetch', (e) => {
   },
 
   bindEvents() {
+    document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input[data-money]')) this.maskMoney(e.target); });
     document.querySelectorAll('.nav-item[data-section]').forEach(el => {
       el.addEventListener('click', e => { e.preventDefault(); this.navigate(el.dataset.section); });
     });
