@@ -1459,7 +1459,7 @@ a { color: inherit; text-decoration: none; }
         <button class="nav-item theme-btn" id="openThemeModal">
           <span class="nav-icon">🎨</span> Tema / Cores
         </button>
-        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.6.0 • schema v8 • PWA • Uso pessoal</div>
+        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.6.1 • schema v8 • PWA • Uso pessoal</div>
       </div>
     </aside>
 
@@ -2021,13 +2021,6 @@ a { color: inherit; text-decoration: none; }
           </div>
           <p class="hint-text">Defina um teto mensal por categoria. O app alerta quando o gasto ultrapassar o limite.</p>
           <div id="budgetList" class="list-compact"></div>
-          <div class="panel" style="margin-top:1.2rem">
-            <div class="panel-header"><h3>Tags</h3>
-              <button class="btn secondary btn-sm" id="btnAddTag">+ Tag</button>
-            </div>
-            <p class="hint-text">Tags extras além da categoria (ex.: viagem, obra).</p>
-            <div id="tagsList" class="tags-cloud"></div>
-          </div>
         </section>
 
         <section id="section-categorias" class="section">
@@ -3327,7 +3320,7 @@ const Storage = {
 const ICON_LIST = ['🏠','🍔','🚗','💪','📚','🎮','📺','👕','💵','💻','🛒','📦','💡','💧','🔥','🌐','🚌','⛽','🏥','💊','🎓','✈️','🎬','🎵','📱','💳','🏦','📈','🛡️','🎯','⭐','🚨','👤','👥','👨‍👩‍👧','🐶','🎁','🛠️','🧹','👶','💼','🧾','📌','✅','❌','🔄','💰','💸','📊','🏷️'];
 
 const App = {
-  APP_VERSION: '1.6.0',
+  APP_VERSION: '1.6.1',
   APP_BUILD: '2026-12-25',
 
   data: null,
@@ -4905,7 +4898,7 @@ const App = {
         account: 'Carteira',
         value: e.kind === 'gasto' ? e.value : e.fullValue,
         type: e.kind === 'gasto' ? 'despesa' : e.kind === 'fatura' ? 'fatura' : 'transferencia',
-        status: e.status === 'pendente' ? 'pendente' : 'pago',
+        status: ['pendente', 'vencido'].includes(e.status) ? e.status : 'pago',
         source: 'variable',
         id: e.id
       });
@@ -4946,7 +4939,7 @@ const App = {
         account: 'Carteira',
         value: Number(e.value) || 0,
         type: e.transfer ? 'transferencia' : 'receita',
-        status: 'pago',
+        status: e.status === 'pendente' ? 'pendente' : 'pago',
         source: 'income',
         id: e.id
       });
@@ -4954,6 +4947,12 @@ const App = {
 
     list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     return list;
+  },
+
+  /** Para relatórios: conta a pagar não é despesa realizada (salvo se o filtro pedir) */
+  reportTx(from, to) {
+    const st = this.reportFilters.status;
+    return this.collectTransactions(from, to).filter(t => st ? t.status === st : t.status === 'pago');
   },
 
   renderActiveFilterTags() {
@@ -5013,7 +5012,7 @@ const App = {
   },
 
   repReceitaDespesa(from, to, drill) {
-    const tx = this.collectTransactions(from, to);
+    const tx = this.reportTx(from, to);
     const receitas = tx.filter(t => t.type === 'receita');
     const despesas = tx.filter(t => t.type === 'despesa');
     const totalR = this.sumValues(receitas);
@@ -5142,7 +5141,7 @@ const App = {
     const goals = this.data.goals || [];
     const assets = goals.reduce((s, g) => s + (Number(g.current) || 0), 0);
     const cardDebt = Storage.getCardsUsed(this.data, from, to);
-    const pending = Storage.getPendingFixed(this.data);
+    const pending = Storage.getPendingFixed(this.data) + Storage.variableEntries(this.data).filter(e => e.status !== 'pago' && e.kind === 'gasto' && (!to || e.refDate <= to)).reduce((a, e) => a + e.value, 0);
     const liabilities = cardDebt + pending;
     const html = `
       <div class="cards-row">
@@ -5157,13 +5156,13 @@ const App = {
       <div class="panel" style="margin-top:1rem">
         <div class="panel-header"><h3>Detalhe dos passivos</h3></div>
         <div class="list-item"><div class="icon">💳</div><div class="info"><div class="name">Cartões (período)</div></div><div class="value">${this.formatMoney(cardDebt)}</div></div>
-        <div class="list-item"><div class="icon">📋</div><div class="info"><div class="name">Contas fixas pendentes</div></div><div class="value">${this.formatMoney(pending)}</div></div>
+        <div class="list-item"><div class="icon">📋</div><div class="info"><div class="name">Contas pendentes</div></div><div class="value">${this.formatMoney(pending)}</div></div>
       </div>`;
     document.getElementById('reportContent').innerHTML = html;
   },
 
   buildCashflowSeries(from, to) {
-    const tx = this.collectTransactions(from, to).slice().sort((a,b) => (a.date||'').localeCompare(b.date||''));
+    const tx = this.reportTx(from, to).slice().sort((a,b) => (a.date||'').localeCompare(b.date||''));
     let balance = 0;
     const points = [];
     const labels = [];
@@ -5274,8 +5273,11 @@ const App = {
   },
 
   repLancamentos(from, to) {
-    const tx = this.collectTransactions(from, to);
-    if (!tx.length) {
+    const all = this.collectTransactions(from, to);
+    const st = this.reportFilters.status;
+    const tx = this.reportTx(from, to);
+    const abertos = st ? [] : all.filter(t => t.status !== 'pago');
+    if (!tx.length && !abertos.length) {
       document.getElementById('reportContent').innerHTML = '<div class="report-empty">Sem lançamentos no período</div>';
       return;
     }
@@ -5307,35 +5309,62 @@ const App = {
       });
       html += `<tr class="total-row"><td colspan="3">TOTAL</td><td style="color:var(--success)">${this.formatMoney(this.sumValues(receitas))}</td></tr>`;
     }
+    if (abertos.length) {
+      html += `<tr class="section-row"><td colspan="4">A pagar / a receber (ainda não realizado, fora dos totais)</td></tr>`;
+      abertos.forEach(t => {
+        html += `<tr>
+          <td>${this.formatDate(t.date)}</td>
+          <td>${this.escape(t.category)}<div style="font-size:0.75rem;color:var(--text-muted)">${this.escape(t.description)} · ${this.escape(t.status)}</div></td>
+          <td>${this.escape(t.account)}</td>
+          <td>${this.formatMoney(t.value)}</td>
+        </tr>`;
+      });
+    }
     html += '</tbody></table></div></div>';
     document.getElementById('reportContent').innerHTML = html;
   },
 
   repPlanejadas(from, to) {
-    const fixed = this.data.fixedExpenses || [];
-    if (!fixed.length) {
+    const f = this.reportFilters;
+    const rows = [];
+    const add = (sort, when, name, category, status, value, receita) => {
+      if (f.categoria && category !== f.categoria) return;
+      if (f.status && status !== f.status) return;
+      if (f.tipo && (f.tipo === 'receita') !== !!receita) return;
+      rows.push({ sort, when, name, category: category || 'Outros', status, value: Number(value) || 0, receita });
+    };
+    const month = (from || Storage.today()).slice(0, 7);
+    (this.data.fixedExpenses || []).forEach(e => add(month + '-' + String(e.day).padStart(2, '0'), 'Dia ' + e.day, e.name, e.category, e.status || 'pendente', e.value));
+    // contas a pagar e parcelas até o fim do período (inclui atrasadas)
+    Storage.variableEntries(this.data).filter(e => ['pendente', 'vencido'].includes(e.status) && (!to || e.refDate <= to))
+      .forEach(e => add(e.refDate, this.formatDate(e.refDate), e.parceled ? `${e.description} (${e.currentInstallment}/${e.installments})` : e.description, e.category, e.status, e.kind === 'gasto' ? e.value : e.fullValue));
+    Storage.cardEntries(this.data).filter(t => Storage.inDateRange(t.refDate, from, to) && (t.refDate > Storage.today() || t.installments > 1))
+      .forEach(t => add(t.refDate, this.formatDate(t.refDate), `Cartão: ${t.description}${t.installments > 1 ? ` (${t.currentInstallment}/${t.installments})` : ''}`, t.category, 'na fatura', t.value));
+    this.data.incomes.filter(e => e.status === 'pendente' && (!to || e.date <= to))
+      .forEach(e => add(e.date, this.formatDate(e.date), e.description, e.category, 'pendente', e.value, true));
+    if (!rows.length) {
       document.getElementById('reportContent').innerHTML = '<div class="report-empty">Sem entradas</div>';
       return;
     }
+    rows.sort((a, b) => a.sort.localeCompare(b.sort));
+    const falta = rows.filter(r => !r.receita && r.status !== 'pago').reduce((a, r) => a + Math.round(r.value * 100), 0) / 100;
     let html = `<div class="panel"><div class="table-wrapper"><table class="report-table">
-      <thead><tr><th>Dia</th><th>Descrição</th><th>Categoria</th><th>Status</th><th>Valor</th></tr></thead><tbody>`;
-    [...fixed].sort((a,b)=>a.day-b.day).forEach(e => {
-      if (this.reportFilters.categoria && e.category !== this.reportFilters.categoria) return;
-      if (this.reportFilters.status && e.status !== this.reportFilters.status) return;
+      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Status</th><th>Valor</th></tr></thead><tbody>`;
+    rows.forEach(r => {
       html += `<tr>
-        <td>Dia ${e.day}</td>
-        <td>${this.escape(e.name)}</td>
-        <td>${this.catIcon(e.category)} ${this.escape(e.category||'')}</td>
-        <td><span class="status-badge ${e.status}">${e.status}</span></td>
-        <td>${this.formatMoney(e.value)}</td>
+        <td>${r.when}</td>
+        <td>${this.escape(r.name)}</td>
+        <td>${this.catIcon(r.category)} ${this.escape(r.category)}</td>
+        <td><span class="status-badge ${this.escape(r.status)}">${this.escape(r.status)}</span></td>
+        <td${r.receita ? ' style="color:var(--success)"' : ''}>${this.formatMoney(r.value)}</td>
       </tr>`;
     });
-    html += `</tbody></table></div></div>`;
+    html += `<tr class="total-row"><td colspan="4">A PAGAR</td><td>${this.formatMoney(falta)}</td></tr></tbody></table></div></div>`;
     document.getElementById('reportContent').innerHTML = html;
   },
 
   repComparacao(from, to) {
-    const tx = this.collectTransactions(from, to);
+    const tx = this.reportTx(from, to);
     const despesas = tx.filter(t => t.type === 'despesa');
     const receitas = tx.filter(t => t.type === 'receita');
     const byCatD = {};
@@ -5621,6 +5650,8 @@ const App = {
     grid.innerHTML = list.map(c => {
       const used = Storage.getCardUsed(this.data, c.id, from, to);
       const pct = c.limit > 0 ? Math.min(100, (used / c.limit) * 100) : 0;
+      const later = to ? Storage.cardEntries(this.data).filter(t => t.cardId === c.id && t.refDate > to) : [];
+      const laterTotal = later.reduce((a, t) => a + Math.round(t.fullValue * 100), 0) / 100;
       return `<div class="card-item">
         <div class="card-header">
           <div><div class="card-name">${c.icon||'💳'} ${this.escape(c.name)}</div>
@@ -5632,6 +5663,7 @@ const App = {
         </div>
         <div class="goal-value">${this.formatMoney(used)}</div>
         <div class="card-limit">Limite ${this.formatMoney(c.limit)}</div>
+        ${later.length ? `<div class="card-limit" style="margin-top:0.25rem">⏭️ Próximas faturas: <strong>${this.formatMoney(laterTotal)}</strong></div>` : ''}
         <div class="card-limit" style="margin-top:0.25rem">📅 Fecha dia <strong>${c.closingDay||'—'}</strong> · Vence dia <strong>${c.dueDay||'—'}</strong></div>
         <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${pct>80?'var(--danger)':'var(--accent)'}"></div></div>
         <div class="progress-text">${pct.toFixed(0)}% do limite usado no período</div>
@@ -5643,7 +5675,10 @@ const App = {
     const tbody = document.querySelector('#tableCardTx tbody');
     if (!tbody) return;
     const from = this.dateFrom, to = this.dateTo;
-    const list = Storage.cardEntries(this.data).filter(t => Storage.inDateRange(t.refDate, from, to));
+    const all = Storage.cardEntries(this.data);
+    const list = all.filter(t => Storage.inDateRange(t.refDate, from, to));
+    const shown = new Set(list.map(t => t.id));
+    if (to) all.forEach(t => { if (t.refDate > to && !shown.has(t.id)) { shown.add(t.id); list.push(Object.assign({}, t, { next: true })); } });
     if (!list.length) {
       tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Nenhum lançamento no período.</td></tr>';
       return;
@@ -5653,7 +5688,7 @@ const App = {
       const parc = t.installments > 1 ? `${t.currentInstallment||1}/${t.installments}` : 'À vista';
       return `<tr>
         <td>${card?.icon||'💳'} ${this.escape(card?.name || '—')}</td>
-        <td><strong>${this.escape(t.description)}</strong></td>
+        <td><strong>${this.escape(t.description)}</strong>${t.next?`<div style="font-size:0.72rem;color:var(--text-muted)">próxima fatura: ${this.monthLabel(t.refDate)}</div>`:''}</td>
         <td>${this.formatMoney(t.fullValue)}</td>
         <td>${this.formatDate(t.date)}</td>
         <td>${this.catIcon(t.category)} ${this.escape(t.category||'')}${t.subcategory?' / '+this.escape(t.subcategory):''}</td>
@@ -5717,14 +5752,14 @@ const App = {
     ).join('');
     const body = `
       <div class="form-group"><label>Cartão</label>
-        <select id="ctCard">${cardOpts || '<option value="">Cadastre um cartão primeiro</option>'}</select></div>
+        <select id="ctCard" onchange="App.cardPreview()">${cardOpts || '<option value="">Cadastre um cartão primeiro</option>'}</select></div>
       <div class="form-group"><label>Descrição</label>
         <input type="text" id="ctDesc" value="${item?this.escape(item.description):''}" placeholder="Ex: Amazon..." /></div>
       <div class="form-row">
-        <div class="form-group"><label>Valor (R$)</label>
-          <input type="text" inputmode="numeric" data-money id="ctValue" placeholder="R$ 0,00" value="${item?this.moneyInput(item.value):''}" /></div>
+        <div class="form-group"><label>Valor da parcela (R$)</label>
+          <input type="text" inputmode="numeric" data-money id="ctValue" placeholder="R$ 0,00" oninput="App.cardPreview()" value="${item?this.moneyInput(item.value):''}" /></div>
         <div class="form-group"><label>Data</label>
-          <input type="date" id="ctDate" value="${item?item.date:Storage.today()}" /></div>
+          <input type="date" id="ctDate" onchange="App.cardPreview()" value="${item?item.date:Storage.today()}" /></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label>Categoria</label>
@@ -5734,14 +5769,30 @@ const App = {
       </div>
       <div class="form-row">
         <div class="form-group"><label>Nº de parcelas</label>
-          <input type="number" id="ctParc" min="1" max="48" value="${item?item.installments||1:1}" /></div>
-        <div class="form-group"><label>Parcela atual</label>
-          <input type="number" id="ctParcAtual" min="1" max="48" value="${item?item.currentInstallment||1:1}" /></div>
+          <input type="number" id="ctParc" min="1" max="48" oninput="App.cardPreview()" value="${item?item.installments||1:1}" /></div>
+        <div class="form-group"><label>Começar da parcela</label>
+          <input type="number" id="ctParcAtual" min="1" max="48" oninput="App.cardPreview()" value="${item?item.currentInstallment||1:1}" />
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.25rem">Compra nova: 1. Compra antiga: a parcela que vem na próxima fatura (use a data de hoje)</div></div>
       </div>
+      <p id="ctPreview" style="font-size:0.8rem;color:var(--text-muted);margin:0 0 0.8rem"></p>
       ${this.splitFields(item?.split)}`;
     this.openModal(item?'Editar lançamento no cartão':'Novo lançamento no cartão', body,
       `<button class="btn secondary" onclick="App.closeModal()">Cancelar</button>
        <button class="btn primary" onclick="App.saveCardTx()">${item?'Salvar':'Adicionar'}</button>`);
+    this.cardPreview();
+  },
+
+  monthLabel(d) { return d ? d.slice(5, 7) + '/' + d.slice(0, 4) : '—'; },
+  cardPreview() {
+    const el = document.getElementById('ctPreview');
+    if (!el) return;
+    const v = this.parseMoney(document.getElementById('ctValue').value) || 0;
+    const { installments, currentInstallment } = this.clampInstallments(document.getElementById('ctParc').value, document.getElementById('ctParcAtual').value);
+    const t = { id: 'x', cardId: document.getElementById('ctCard').value, value: v, date: document.getElementById('ctDate').value, installments, currentInstallment };
+    const list = Storage.cardEntries({ cards: this.data.cards, cardTransactions: [t] });
+    if (!v || !t.date || !list.length) { el.textContent = ''; return; }
+    const total = installments > 1 ? `Total da compra: ${installments} × ${this.formatMoney(v)} = ${this.formatMoney(Math.round(v * 100) * installments / 100)}. ` : '';
+    el.textContent = total + `Entra na fatura de ${this.monthLabel(list[0].refDate)}.`;
   },
 
   saveCardTx() {
@@ -5769,7 +5820,10 @@ const App = {
     }
     const ok = Storage.save(this.data);
     if (ok === false) return alert('Não foi possível salvar. Verifique o espaço do navegador.');
+    const saved = this.editingId ? this.data.cardTransactions.find(e => e.id === this.editingId) : this.data.cardTransactions[this.data.cardTransactions.length - 1];
+    const first = saved && Storage.cardEntries({ cards: this.data.cards, cardTransactions: [saved] })[0];
     this.closeModal(); this.renderAll();
+    if (first && this.dateTo && first.refDate > this.dateTo) alert(`Salvo. Essa compra entra na fatura de ${this.monthLabel(first.refDate)} (depois do fechamento), por isso aparece como próxima fatura.`);
   },
 
   // ===== GOALS =====
@@ -6014,12 +6068,6 @@ const App = {
       <div class="form-group"><label>Classe</label>
         <select id="fLancClass"><option value="">—</option>${classOpts}</select>
       </div>
-      <div class="form-group"><label>Tags (opcional)</label>
-        <select id="fLancTags" multiple size="3" style="min-height:70px">
-          ${(this.data.tags||[]).map(tg => `<option value="${this.escape(tg)}">${this.escape(tg)}</option>`).join('')}
-        </select>
-        <small style="color:var(--text-muted);font-size:0.75rem">Segure Ctrl/Cmd para várias tags</small>
-      </div>
       <div class="form-group"><label>Anexar imagem (opcional)</label>
         <input type="file" id="fLancImage" accept="image/*" />
         <img id="fLancImagePreview" class="image-preview" alt="preview" />
@@ -6145,7 +6193,7 @@ const App = {
           image: image && image.startsWith('data:') ? image : '',
           type: tipo,
           split: tipo === 'despesa' ? this.readSplit() : undefined,
-          tags: [...(document.getElementById('fLancTags')?.selectedOptions || [])].map(o => o.value)
+          tags: []
         };
         // Roteamento estrito por tipo — evita receita salva como despesa
         if (tipo === 'receita') {
@@ -6630,6 +6678,7 @@ const App = {
           description: r.description || 'Importado',
           value: abs,
           date: r.date,
+          ...(r.transfer ? { transfer: true } : {}),
           category: defCat || r.category || (tipo === 'receita' ? 'Outros' : 'Outros'),
           subcategory: r.subcategory || '',
           status: 'pago',
@@ -6705,6 +6754,7 @@ const App = {
 
     try {
       let rows = [];
+      this._pdfGeneric = false;
       if (name.endsWith('.ofx') || name.endsWith('.qfx')) {
         rows = this.parseOFX(await this._readTextFile(file));
       } else if (name.endsWith('.pdf')) {
@@ -6747,7 +6797,7 @@ const App = {
       if (runBtn) runBtn.disabled = ok === 0;
 
       if (result) {
-        result.innerHTML = `<span class="meta">Prévia: <strong>${ok}</strong> novos · <strong>${dup}</strong> duplicados · <strong>${err}</strong> com erro. Entradas: <strong>${this.formatMoney(sumTipo('receita'))}</strong> · Saídas: <strong>${this.formatMoney(sumTipo('despesa'))}</strong>. Confira a tabela e clique em <strong>Confirmar importação</strong>.</span>`;
+        result.innerHTML = `<span class="meta">Prévia: <strong>${ok}</strong> novos · <strong>${dup}</strong> duplicados · <strong>${err}</strong> com erro. Entradas: <strong>${this.formatMoney(sumTipo('receita'))}</strong> · Saídas: <strong>${this.formatMoney(sumTipo('despesa'))}</strong>. Confira a tabela e clique em <strong>Confirmar importação</strong>.</span>${this._pdfGeneric ? '<br><strong style="color:var(--danger)">Atenção: este modelo de PDF não é reconhecido. Os valores e tipos podem estar errados; confira linha por linha.</strong>' : ''}`;
       }
       if (preview) {
         preview.style.display = 'block';
@@ -6965,7 +7015,7 @@ const App = {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
       pages.push(content.items.filter(it => it.str.trim())
-        .map(it => ({ s: it.str.trim(), x: it.transform[4], y: it.transform[5] })));
+        .map(it => ({ s: it.str.trim(), x: it.transform[4], y: it.transform[5], w: it.width })));
     }
     return pages;
   },
@@ -6993,10 +7043,102 @@ const App = {
     return rows;
   },
 
+  // Junta os trechos de uma página em linhas, de cima para baixo
+  pdfLines(items) {
+    const lines = [];
+    items.slice().sort((a, b) => b.y - a.y || a.x - b.x).forEach(i => {
+      const l = lines[lines.length - 1];
+      if (l && Math.abs(l.y - i.y) < 3) l.items.push(i); else lines.push({ y: i.y, items: [i] });
+    });
+    lines.forEach(l => { l.items.sort((a, b) => a.x - b.x); l.text = l.items.map(i => i.s).join(' '); });
+    return lines;
+  },
+
+  // Nubank: dia > "Total de entradas/saídas" > movimentações (valor na 1ª linha de cada uma)
+  parseNubankPdf(pages) {
+    const MES = { JAN: 1, FEV: 2, MAR: 3, ABR: 4, MAI: 5, JUN: 6, JUL: 7, AGO: 8, SET: 9, OUT: 10, NOV: 11, DEZ: 12 };
+    const money = /^[+-]?\s*[\d.]+,\d{2}$/;
+    const found = [];
+    let date = '', sign = 0, cur = null, on = false;
+    pages.forEach(items => {
+      for (const l of this.pdfLines(items)) {
+        if (/Tem alguma d[uú]vida|O saldo l[ií]quido corresponde/i.test(l.text)) { cur = null; break; }
+        if (/^Movimenta[cç][oõ]es$/i.test(l.text.trim())) { on = true; continue; }
+        const d = l.text.match(/^(\d{2}) (JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ) (\d{4})/);
+        if (d) { date = `${d[3]}-${String(MES[d[2]]).padStart(2, '0')}-${d[1]}`; on = true; cur = null; }
+        if (/VALORES EM R\$|^CPF|Ag[eê]ncia 0001 Conta|^\d+-\d$/.test(l.text)) continue;
+        const t = l.text.match(/Total de (entradas|sa[ií]das)/i);
+        if (on && t && date) { sign = /entr/i.test(t[1]) ? 1 : -1; cur = null; continue; }
+        if (!on || !date || !sign) continue;
+        const val = l.items.find(i => i.x > 440 && money.test(i.s));
+        const text = l.items.filter(i => i !== val && i.x > 100).map(i => i.s).join(' ');
+        if (val) {
+          cur = { date, sign, value: parseFloat(val.s.replace(/[^\d,]/g, '').replace(',', '.')), text };
+          found.push(cur);
+        } else if (cur) cur.text += ' ' + text;
+      }
+    });
+    const seen = {};
+    return found.filter(r => r.value).map(r => {
+      const credito = /Valor adicionado/i.test(r.text);
+      let desc = r.text.replace(/\s+/g, ' ').split(/ - (?:•|\d{2}\.\d{3})/)[0].trim();
+      if (credito) desc = 'Valor adicionado para Pix no Crédito';
+      const signed = r.sign * r.value;
+      const k = `nu:${r.date}:${signed}:${desc}`;
+      seen[k] = (seen[k] || 0) + 1;
+      // dinheiro emprestado do cartão entra no saldo, mas não é receita
+      return { date: r.date, description: desc.slice(0, 80) || 'Nubank', value: r.value, signed, ref: k + ':' + seen[k], transfer: credito || undefined };
+    });
+  },
+
+  // Bradesco: a data vale para todas as linhas seguintes; o sinal vem da coluna
+  parseBradescoPdf(pages) {
+    const money = /^-?\s*[\d.]+,\d{2}$/;
+    const rows = [], seen = {};
+    let date = '', debitX = 0;
+    pages.forEach(items => {
+      const head = items.find(i => /^D[eé]bito/i.test(i.s));
+      if (head) debitX = head.x;
+      if (!debitX) return;
+      const lines = this.pdfLines(items);
+      let top = lines.findIndex(l => /Hist[oó]rico/i.test(l.text));
+      let end = lines.findIndex((l, n) => n > top && /^Total\b/i.test(l.text));
+      const body = lines.slice(top + 1, end < 0 ? lines.length : end);
+      const anchors = body.map(l => ({ l, vals: l.items.filter(i => i.x > 340 && money.test(i.s)), parts: [] })).filter(a => a.vals.length >= 2);
+      body.forEach(l => {
+        const text = l.items.filter(i => i.x > 80 && i.x < 290).map(i => i.s).join(' ');
+        const near = anchors.slice().sort((a, b) => Math.abs(a.l.y - l.y) - Math.abs(b.l.y - l.y))[0];
+        if (text && near && Math.abs(near.l.y - l.y) < 14) near.parts.push(text);
+      });
+      anchors.forEach(a => {
+        const d = a.l.items.find(i => /^\d{2}\/\d{2}\/\d{4}$/.test(i.s));
+        if (d) date = d.s.split('/').reverse().join('-');
+        else {
+          const above = body.filter(l => l.y > a.l.y).reverse().find(l => /^\d{2}\/\d{2}\/\d{4}/.test(l.text));
+          if (above) date = above.text.slice(0, 10).split('/').reverse().join('-');
+        }
+        const v = a.vals[0];
+        const value = parseFloat(v.s.replace(/[^\d,]/g, '').replace(',', '.'));
+        if (!value || !date) return;
+        const signed = v.x + (v.w || 0) > debitX + 4 ? -value : value;
+        const doc = a.l.items.find(i => /^\d{6,8}$/.test(i.s));
+        const desc = a.parts.join(' ').replace(/\s+/g, ' ').replace(/\*/g, '').trim();
+        const k = `bra:${date}:${doc ? doc.s : ''}:${signed}`;
+        seen[k] = (seen[k] || 0) + 1;
+        rows.push({ date, description: desc.slice(0, 80) || 'Bradesco', value, signed, ref: k + ':' + seen[k] });
+      });
+    });
+    return rows;
+  },
+
   parsePdfText(pages) {
     const all = pages.map(p => p.map(i => i.s).join(' ')).join(' ');
+    this._pdfGeneric = false;
+    if (/Bradesco/i.test(all) && /Cr[eé]dito \(R\$\)/i.test(all) && /D[eé]bito \(R\$\)/i.test(all)) return this.parseBradescoPdf(pages);
+    if (/Total de entradas/i.test(all) && /Movimenta[cç][oõ]es/i.test(all) && /nubank|Nu Pagamentos/i.test(all)) return this.parseNubankPdf(pages);
     if (/EXTRATO DE CONTA/i.test(all) && /ID da opera/i.test(all)) return this.parseMercadoPagoPdf(pages);
 
+    this._pdfGeneric = true;
     // Outros PDFs (faturas): monta cada linha pela posição na página
     const rows = [];
     const lines = [];
