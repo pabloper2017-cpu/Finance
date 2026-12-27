@@ -1459,7 +1459,7 @@ a { color: inherit; text-decoration: none; }
         <button class="nav-item theme-btn" id="openThemeModal">
           <span class="nav-icon">🎨</span> Tema / Cores
         </button>
-        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.6.4 • schema v8 • PWA • Uso pessoal</div>
+        <div class="version" style="white-space:nowrap;letter-spacing:-0.15px">Finance v1.6.5 • schema v8 • PWA • Uso pessoal</div>
       </div>
     </aside>
 
@@ -1755,6 +1755,9 @@ a { color: inherit; text-decoration: none; }
               <button class="report-menu-item" data-report="saldo-projetado">
                 <span>Saldo projetado</span><span class="chev">›</span>
               </button>
+              <button class="report-menu-item" data-report="previsao">
+                <span>Previsão dos próximos meses</span><span class="chev">›</span>
+              </button>
               <button class="report-menu-item" data-report="saldo-divida">
                 <span>Saldo da dívida</span><span class="chev">›</span>
               </button>
@@ -1951,6 +1954,7 @@ a { color: inherit; text-decoration: none; }
               O backup inclui lançamentos, cartões, categorias, metas e configurações.
               Guarde o arquivo em local seguro (Drive, pendrive, etc.).
             </p>
+            <p id="backupLast" style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem"></p>
             <div style="display:flex;gap:0.6rem;flex-wrap:wrap">
               <button class="btn primary" id="btnExportBackup">⬇️ Baixar backup</button>
               <label class="btn secondary" style="cursor:pointer">
@@ -2695,6 +2699,10 @@ const Storage = {
     return this.variableEntries(data).filter(e => e.kind === 'fatura' && e.status !== 'pendente' && this.inDateRange(e.refDate, from, to))
       .reduce((s, e) => s + e.cash, 0);
   },
+  getInvoicePaidIn(data, from, to) {
+    return this.variableEntries(data).filter(e => e.invoiceRef && e.status !== 'pendente' && this.inDateRange(e.refDate, from, to))
+      .reduce((s, e) => s + e.cash, 0);
+  },
   getVariableCash(data, from, to) {
     return this.variableEntries(data).filter(e => this.inDateRange(e.refDate, from, to)).reduce((s, e) => s + e.cash, 0);
   },
@@ -2793,6 +2801,88 @@ const Storage = {
       return Object.assign(x, { fullValue: full, value: Math.round((full - this.splitShare(x.split, full)) * 100) / 100 });
     });
   },
+  /** Valor já pago pelo botão "Pagar fatura", por cartão e mês (em centavos) */
+  invoicePayments(data) {
+    const got = {};
+    this.variableEntries(data).forEach(e => {
+      if (!e.invoiceRef || e.status === 'pendente') return;
+      const k = e.invoiceRef.cardId + '|' + e.invoiceRef.month;
+      got[k] = (got[k] || 0) + Math.round(e.cash * 100);
+    });
+    return got;
+  },
+  /**
+   * Faturas por cartão e mês. Vencidas antes de o controle começar (faturaDesde)
+   * contam como quitadas, como já era antes. As demais só quitam com pagamento.
+   */
+  invoices(data) {
+    const today = this.today(), since = (data.settings && data.settings.faturaDesde) || today;
+    const map = new Map();
+    this.cardEntries(data).forEach(t => {
+      if (!t.refDate) return;
+      const month = t.refDate.slice(0, 7), key = t.cardId + '|' + month;
+      const x = map.get(key) || { key, cardId: t.cardId, month, due: t.refDate, total: 0 };
+      x.total += Math.round(t.fullValue * 100);
+      if (t.refDate > x.due) x.due = t.refDate;
+      map.set(key, x);
+    });
+    const got = this.invoicePayments(data);
+    return [...map.values()].map(x => {
+      const paid = got[x.key] || 0;
+      const old = x.due < since && x.due < today;
+      const rest = old ? 0 : Math.max(0, x.total - paid);
+      return { ...x, total: x.total / 100, paid: paid / 100, rest: rest / 100, old, overdue: rest > 0 && x.due < today };
+    }).sort((a, b) => a.due.localeCompare(b.due));
+  },
+  /** Parte das faturas do período ainda não coberta por pagamento feito no botão */
+  uncoveredInvoices(data, from, to) {
+    const got = this.invoicePayments(data), map = new Map();
+    this.cardEntries(data).filter(t => this.inDateRange(t.refDate, from, to)).forEach(t => {
+      const key = t.cardId + '|' + String(t.refDate).slice(0, 7);
+      const x = map.get(key) || { key, date: t.refDate, cents: 0 };
+      x.cents += Math.round(t.fullValue * 100);
+      map.set(key, x);
+    });
+    return [...map.values()].map(x => ({ key: x.key, date: x.date, total: x.cents / 100, value: Math.max(0, x.cents - (got[x.key] || 0)) / 100 }));
+  },
+  /** Saldo projetado mês a mês a partir do que já está lançado */
+  forecast(data, months, opts) {
+    const cents = v => Math.round((Number(v) || 0) * 100);
+    const today = this.today(), current = today.slice(0, 7);
+    const o = this.getOpening(data);
+    let balance = cents(o ? o.value + this.getCashFlow(data, o.date, today) : this.getCashFlow(data, null, today));
+    const start = balance / 100;
+    const [y, m] = current.split('-').map(Number);
+    const invoices = this.invoices(data);
+    const variables = this.variableEntries(data).filter(e => !e.invoiceRef);
+    const rows = [];
+    for (let k = 0; k < months; k++) {
+      const first = this.formatLocalDate(new Date(y, m - 1 + k, 1)), month = first.slice(0, 7);
+      const last = this.formatLocalDate(new Date(y, m + k, 0));
+      // No mês atual entra só o que ainda falta (inclusive atrasados)
+      const due = (date, status) => k === 0 ? date <= last && (status === 'pendente' || status === 'vencido' || date > today)
+        : date >= first && date <= last;
+      let income = 0, fixed = 0, variable = 0, card = 0, unlinked = 0;
+      data.incomes.filter(i => i.date && due(i.date, i.status)).forEach(i => { income += cents(i.value); });
+      this.laterWallets(data, k === 0 ? today : first, last).filter(w => w.date > today).forEach(w => { income += cents(w.value); });
+      if (k === 0) fixed = cents(this.getPendingFixed(data, first, last));
+      else (data.fixedExpenses || []).filter(e => this.fixedRunsOn(e, month) && !this.fixedIsPaid(e, month)).forEach(e => { fixed += cents(e.value); });
+      variables.filter(e => e.refDate && due(e.refDate, e.status)).forEach(e => {
+        variable += cents(e.cash);
+        if (e.kind === 'fatura') unlinked += cents(e.cash);
+      });
+      invoices.filter(i => k === 0 ? i.month <= month : i.month === month).forEach(i => { card += cents(i.rest); });
+      // Pagamento de fatura lançado à parte não conta duas vezes
+      card = Math.max(0, card - unlinked);
+      if (k > 0) {
+        income = Math.max(income, cents(opts && opts.income));
+        variable += cents(opts && opts.daily);
+      }
+      balance += income - fixed - variable - card;
+      rows.push({ month, income: income / 100, fixed: fixed / 100, variable: variable / 100, card: card / 100, end: balance / 100 });
+    }
+    return { start, rows };
+  },
   getCardsUsed(data, from, to) {
     return this.cardEntries(data)
       .filter(t => this.inDateRange(t.refDate, from, to))
@@ -2858,9 +2948,11 @@ const Storage = {
     }
     const income = this.getIncomeTotal(data, since, to);
     const gastos = this.getFixedTotal(data, since, to) + this.getVariableTotal(data, since, to) + this.getCardsOwn(data, since, to);
-    const cards = this.getCardsUsed(data, since, to), fatura = this.getFaturaPaid(data, since, to);
+    const cards = this.uncoveredInvoices(data, since, to).reduce((t, x) => t + x.value, 0);
+    const fatura = this.getFaturaPaid(data, since, to) - this.getInvoicePaidIn(data, since, to);
+    const linked = this.getInvoicePaidIn(data, since, to);
     // Da carteira sai o maior entre a fatura paga e as compras ainda por pagar
-    const saidas = this.getFixedTotal(data, since, to) + this.getVariableCash(data, since, to) - fatura + Math.max(cards, fatura);
+    const saidas = this.getFixedTotal(data, since, to) + this.getVariableCash(data, since, to) - fatura - linked + Math.max(cards, fatura) + linked;
     const entradas = data.incomes.filter(i => this.inDateRange(i.date, since, to)).reduce((t, i) => t + (Number(i.value) || 0), 0) + this.getReimbursed(data, since, to);
     return { start: Math.round(start * 100) / 100, since, income, gastos, end: Math.round((start + this.laterWallets(data, since, to).reduce((t, w) => t + Number(w.value), 0) + entradas - saidas) * 100) / 100, opening: o };
   },
@@ -3363,7 +3455,7 @@ const Storage = {
 const ICON_LIST = ['🏠','🍔','🚗','💪','📚','🎮','📺','👕','💵','💻','🛒','📦','💡','💧','🔥','🌐','🚌','⛽','🏥','💊','🎓','✈️','🎬','🎵','📱','💳','🏦','📈','🛡️','🎯','⭐','🚨','👤','👥','👨‍👩‍👧','🐶','🎁','🛠️','🧹','👶','💼','🧾','📌','✅','❌','🔄','💰','💸','📊','🏷️'];
 
 const App = {
-  APP_VERSION: '1.6.4',
+  APP_VERSION: '1.6.5',
   APP_BUILD: '2026-12-25',
 
   data: null,
@@ -3976,6 +4068,7 @@ const App = {
     if (menu) menu.style.display = key ? 'none' : '';
     if (back) back.style.display = key ? '' : 'none';
     if (key === 'carteiras') this.renderWallets();
+    if (key === 'backup') this.renderBackupAlert();
     if (key === 'pessoais') this.refreshBio();
   },
 
@@ -4250,6 +4343,8 @@ const App = {
       return;
     }
     localStorage.removeItem(Storage.KEY);
+    localStorage.removeItem('finance_ultimo_backup');
+    localStorage.removeItem('finance_backup_adiado');
     Storage.removeAllCopies();
     this.disableBio();
     Storage.clearSession();
@@ -4258,6 +4353,39 @@ const App = {
     location.reload();
   },
 
+
+  lastBackup() {
+    try { return localStorage.getItem('finance_ultimo_backup') || ''; } catch (_) { return ''; }
+  },
+  daysSince(date) {
+    return Math.round((new Date(Storage.today() + 'T12:00:00') - new Date(date + 'T12:00:00')) / 86400000);
+  },
+  renderBackupAlert() {
+    const info = document.getElementById('backupLast');
+    const last = this.lastBackup();
+    if (info) info.textContent = last ? 'Último backup neste aparelho: ' + this.formatDate(last) : 'Nenhum backup feito neste aparelho.';
+    const dash = document.getElementById('section-dashboard');
+    if (!dash) return;
+    let box = document.getElementById('backupAlert');
+    let snooze = '';
+    try { snooze = localStorage.getItem('finance_backup_adiado') || ''; } catch (_) {}
+    const due = Storage.countRecords(this.data) > 0 && (!last || this.daysSince(last) > 7) && snooze !== Storage.today();
+    if (!due) { if (box) box.remove(); return; }
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'backupAlert';
+      box.className = 'alert-badge';
+      box.style.cssText = 'flex-wrap:wrap;margin-bottom:1rem';
+      dash.prepend(box);
+    }
+    box.innerHTML = `<span style="flex:1;min-width:180px">💾 ${last ? 'Seu último backup tem ' + this.daysSince(last) + ' dias.' : 'Você ainda não fez backup.'}</span>
+      <button class="btn-sm" onclick="App.navigate('configuracoes');App.showConfig('backup')">Fazer backup</button>
+      <button class="btn-sm" onclick="App.snoozeBackup()">Lembrar amanhã</button>`;
+  },
+  snoozeBackup() {
+    try { localStorage.setItem('finance_backup_adiado', Storage.today()); } catch (_) {}
+    this.renderBackupAlert();
+  },
 
   async exportBackup() {
     const msg = document.getElementById('backupMsg');
@@ -4281,6 +4409,8 @@ const App = {
       a.download = `finance-backup-${mode.includes('cifrado') ? 'encrypted-' : ''}${Storage.today()}.json`;
       a.click();
       URL.revokeObjectURL(url);
+      try { localStorage.setItem('finance_ultimo_backup', Storage.today()); } catch (_) {}
+      this.renderBackupAlert();
       const c = {
         f: (this.data.fixedExpenses || []).length,
         v: (this.data.variableExpenses || []).length,
@@ -4433,6 +4563,8 @@ const App = {
     if (!confirm('APAGAR TUDO e recomeçar do zero? Esta ação não pode ser desfeita (faça backup antes).')) return;
     if (!confirm('Confirma mesmo? Todos os dados serão perdidos.')) return;
     localStorage.removeItem(Storage.KEY);
+    localStorage.removeItem('finance_ultimo_backup');
+    localStorage.removeItem('finance_backup_adiado');
     Storage.removeAllCopies();
     this.disableBio();
     Storage.clearSession();
@@ -4730,7 +4862,10 @@ const App = {
     const saldo = periodo.end;
     const variaveis = Storage.variableEntries(d).filter(e => Storage.inDateRange(e.refDate, from, to));
     const soma = list => list.reduce((s, e) => s + (Number(e.value) || 0), 0);
-    const faltaCartao = Math.max(0, totalCards - faturaPaga);
+    if (!d.settings.faturaDesde) { d.settings.faturaDesde = Storage.today(); Storage.save(d); }
+    const cobertas = Storage.uncoveredInvoices(d, from, to).reduce((t, x) => t + x.total - x.value, 0);
+    const faturaAvulsa = faturaPaga - Storage.getInvoicePaidIn(d, from, to);
+    const faltaCartao = Math.max(0, Math.round((totalCards - cobertas - faturaAvulsa) * 100) / 100);
     const pago = soma(fixos.filter(e => e.status === 'pago')) + soma(variaveis.filter(e => e.status !== 'pendente')) + totalCards - faltaCartao;
     const falta = Storage.getPendingFixed(d, from, to) + soma(variaveis.filter(e => e.status === 'pendente')) + faltaCartao;
 
@@ -4747,6 +4882,7 @@ const App = {
     const sub = document.getElementById('dashSaldo').parentElement.querySelector('.stat-sub');
     const areceber = Storage.pendingReimb(d).reduce((t, p) => t + p.pending, 0);
     if (sub) sub.textContent = (open ? 'Saldo inicial + Recebimentos − Gastos' : 'Recebimentos − Gastos') + (areceber ? ' · a receber ' + this.formatMoney(areceber) : '');
+    this.renderBackupAlert();
     this.renderWeekPay();
     this.renderMonthCompare();
     this.renderBudgetAlerts();
@@ -4778,10 +4914,12 @@ const App = {
     const d = this.data;
     const p = Storage.getPeriodBalance(d, from, to);
     const moves = [];
-    const cardsTotal = Storage.getCardsUsed(d, p.since, to), fatura = Storage.getFaturaPaid(d, p.since, to);
+    const uncovered = Storage.uncoveredInvoices(d, p.since, to);
+    const cardsTotal = uncovered.reduce((t, x) => t + x.value, 0);
+    const fatura = Storage.getFaturaPaid(d, p.since, to) - Storage.getInvoicePaidIn(d, p.since, to);
     d.incomes.forEach(i => moves.push([i.date, Number(i.value) || 0]));
-    Storage.variableEntries(d).forEach(e => { if (e.kind !== 'fatura' || fatura >= cardsTotal) moves.push([e.refDate, -e.cash]); });
-    if (cardsTotal > fatura) Storage.cardEntries(d).forEach(t => moves.push([t.refDate, -t.fullValue]));
+    Storage.variableEntries(d).forEach(e => { if (e.invoiceRef || e.kind !== 'fatura' || fatura >= cardsTotal) moves.push([e.refDate, -e.cash]); });
+    if (cardsTotal > fatura) uncovered.forEach(x => moves.push([x.date, -x.value]));
     (d.reimbursements || []).forEach(r => moves.push([r.date, Number(r.value) || 0]));
     Storage.laterWallets(d, p.since, to).forEach(w => moves.push([w.date, Number(w.value) || 0]));
     const inside = moves.filter(m => m[0] && Storage.inDateRange(m[0], p.since, to)).sort((a, b) => a[0].localeCompare(b[0]));
@@ -4950,6 +5088,7 @@ const App = {
       });
     });
 
+    const openInvoices = new Set(Storage.invoices(this.data).filter(i => i.rest > 0).map(i => i.key));
     Storage.cardEntries(this.data).forEach(t => {
       if (!Storage.inDateRange(t.refDate, from, to)) return;
       if (f.categoria && t.category !== f.categoria) return;
@@ -4965,7 +5104,7 @@ const App = {
         account: cardName,
         value: Number(t.value) || 0,
         type: 'despesa',
-        status: t.refDate > Storage.today() ? 'pendente' : 'pago',
+        status: openInvoices.has(t.cardId + '|' + String(t.refDate).slice(0, 7)) ? 'pendente' : 'pago',
         source: 'card',
         id: t.id,
         installments: t.installments
@@ -5028,6 +5167,7 @@ const App = {
       'ativos-passivos': () => this.repAtivosPassivos(from, to),
       'fluxo-caixa': () => this.repFluxoCaixa(from, to),
       'saldo-projetado': () => this.repSaldoProjetado(from, to),
+      'previsao': () => this.repPrevisao(),
       'saldo-divida': () => this.repSaldoDivida(from, to),
       'patrimonio': () => this.repPatrimonio(from, to),
       'lancamentos': () => this.repLancamentos(from, to),
@@ -5283,6 +5423,40 @@ const App = {
     this.renderLineChart('chartReportMain', labels, points, false);
   },
 
+  repPrevisao() {
+    const opts = this.data.settings.forecast || {};
+    const { start, rows } = Storage.forecast(this.data, 6, opts);
+    const name = m => new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('. de ', '/').replace(' de ', '/');
+    const negative = rows.find(r => r.end < 0);
+    const lowest = rows.reduce((a, r) => r.end < a.end ? r : a, rows[0]);
+    const input = (id, label, value) => `<div class="form-group"><label>${label}</label><input type="text" inputmode="numeric" data-money id="${id}" placeholder="R$ 0,00" value="${value ? this.moneyInput(value) : ''}" onchange="App.saveForecast()" /></div>`;
+    document.getElementById('reportContent').innerHTML = `
+      ${negative ? `<div class="alert-badge" style="margin-bottom:0.8rem">⚠️ O saldo fica negativo em ${name(negative.month)}</div>` : ''}
+      <div class="cards-row">
+        <div class="stat-card info"><div class="stat-label">Saldo hoje</div><div class="stat-value">${this.formatMoney(start)}</div></div>
+        <div class="stat-card ${lowest.end < 0 ? 'danger' : 'success'}"><div class="stat-label">Menor saldo previsto</div><div class="stat-value">${this.formatMoney(lowest.end)}</div></div>
+      </div>
+      <div class="report-chart-box"><div class="chart-container"><canvas id="chartReportMain"></canvas></div></div>
+      <div class="panel"><div class="table-wrapper"><table class="report-table" id="tableForecast">
+        <thead><tr><th>Mês</th><th>Saldo no fim</th><th>Entradas</th><th>Fixos</th><th>Variáveis</th><th>Cartão</th></tr></thead>
+        <tbody>${rows.map((r, i) => `<tr><td>${name(r.month)}${i === 0 ? ' (restante)' : ''}</td>
+          <td style="${r.end < 0 ? 'color:var(--danger)' : ''}"><strong>${this.formatMoney(r.end)}</strong></td>
+          <td>${this.formatMoney(r.income)}</td><td>${this.formatMoney(r.fixed)}</td><td>${this.formatMoney(r.variable)}</td><td>${this.formatMoney(r.card)}</td></tr>`).join('')}</tbody>
+      </table></div></div>
+      <div class="panel" style="margin-top:1rem">
+        ${input('fcIncome', 'Renda mensal esperada (opcional)', opts.income)}
+        ${input('fcDaily', 'Gastos do dia a dia por mês, além do já lançado (opcional)', opts.daily)}
+        <p style="color:var(--text-muted);font-size:0.85rem">A previsão usa o que já está lançado: contas, parcelas, faturas, gastos fixos e recebimentos. Os dois campos valem do mês que vem em diante; a renda esperada só entra quando o lançado for menor que ela. Este relatório não usa o filtro de período.</p>
+      </div>`;
+    this.renderLineChart('chartReportMain', rows.map(r => name(r.month)), rows.map(r => r.end), false);
+  },
+  saveForecast() {
+    const read = id => this.parseMoney(document.getElementById(id).value) || 0;
+    this.data.settings.forecast = { income: read('fcIncome'), daily: read('fcDaily') };
+    if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
+    this.repPrevisao();
+  },
+
   repSaldoDivida(from, to) {
     const cards = this.data.cards || [];
     if (!cards.length) {
@@ -5384,7 +5558,8 @@ const App = {
     // contas a pagar e parcelas até o fim do período (inclui atrasadas)
     Storage.variableEntries(this.data).filter(e => ['pendente', 'vencido'].includes(e.status) && (!to || e.refDate <= to))
       .forEach(e => add(e.refDate, this.formatDate(e.refDate), e.parceled ? `${e.description} (${e.currentInstallment}/${e.installments})` : e.description, e.category, e.status, e.kind === 'gasto' ? e.value : e.fullValue));
-    Storage.cardEntries(this.data).filter(t => Storage.inDateRange(t.refDate, from, to) && t.refDate > Storage.today())
+    const abertas = new Set(Storage.invoices(this.data).filter(i => i.rest > 0).map(i => i.key));
+    Storage.cardEntries(this.data).filter(t => (!to || t.refDate <= to) && abertas.has(t.cardId + '|' + String(t.refDate).slice(0, 7)))
       .forEach(t => add(t.refDate, this.formatDate(t.refDate), `Cartão: ${t.description}${t.installments > 1 ? ` (${t.currentInstallment}/${t.installments})` : ''}`, t.category, 'na fatura', t.value));
     this.data.incomes.filter(e => e.status === 'pendente' && (!to || e.date <= to))
       .forEach(e => add(e.date, this.formatDate(e.date), e.description, e.category, 'pendente', e.value, true));
@@ -5754,13 +5929,16 @@ const App = {
     if (!grid) return;
     const list = this.data.cards;
     if (!list.length) { grid.innerHTML = '<div class="empty-state">Nenhum cartão.</div>'; return; }
-    const entries = Storage.cardEntries(this.data);
-    const sum = l => l.reduce((a, t) => a + Math.round(t.fullValue * 100), 0) / 100;
+    const all = Storage.invoices(this.data);
+    const sum = l => l.reduce((a, i) => a + Math.round(i.rest * 100), 0) / 100;
     grid.innerHTML = list.map(c => {
-      const mine = entries.filter(t => t.cardId === c.id && t.refDate);
+      const mine = all.filter(i => i.cardId === c.id);
       const [next, after] = this.invoiceMonths(c);
-      const open = mine.filter(t => t.refDate.slice(0, 7) >= next);
-      const used = sum(open);
+      const used = sum(mine);
+      const late = mine.filter(i => i.overdue);
+      const paidMark = m => mine.some(i => i.month === m && i.paid > 0 && i.rest === 0) ? ' ✓ paga' : '';
+      const toPay = mine.find(i => i.rest > 0);
+      const lastPaid = this.data.variableExpenses.some(e => e.invoiceRef && e.invoiceRef.cardId === c.id);
       const pct = c.limit > 0 ? Math.min(100, (used / c.limit) * 100) : 0;
       const line = (label, value) => `<div class="card-limit" style="display:flex;justify-content:space-between;gap:0.5rem;margin-top:0.25rem"><span>${label}</span><strong>${this.formatMoney(value)}</strong></div>`;
       const day = m => this.formatDate(this.invoiceDue(c, m));
@@ -5779,9 +5957,14 @@ const App = {
         ${line('Disponível', Math.round((c.limit - used) * 100) / 100)}
         <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${pct>80?'var(--danger)':'var(--accent)'}"></div></div>
         <div class="progress-text">${pct.toFixed(0)}% do limite usado</div>
-        ${line('Próxima fatura · ' + day(next), sum(open.filter(t => t.refDate.slice(0, 7) === next)))}
-        ${line('Fatura seguinte · ' + day(after), sum(open.filter(t => t.refDate.slice(0, 7) === after)))}
-        ${line('Demais faturas', sum(open.filter(t => t.refDate.slice(0, 7) > after)))}
+        ${late.length ? `<div class="alert-badge" style="margin-top:0.4rem">⚠️ Fatura vencida · ${this.formatMoney(sum(late))}</div>` : ''}
+        ${line('Próxima fatura · ' + day(next) + paidMark(next), sum(mine.filter(i => i.month === next)))}
+        ${line('Fatura seguinte · ' + day(after) + paidMark(after), sum(mine.filter(i => i.month === after)))}
+        ${line('Demais faturas', sum(mine.filter(i => i.month > after)))}
+        <div class="actions" style="margin-top:0.6rem;display:flex;gap:0.4rem;flex-wrap:wrap">
+          ${toPay ? `<button class="btn-sm" onclick="App.showPayInvoice('${c.id}')">Pagar fatura</button>` : ''}
+          ${lastPaid ? `<button class="btn-sm" onclick="App.undoPayInvoice('${c.id}')">Desfazer pagamento</button>` : ''}
+        </div>
         <div class="card-limit" style="margin-top:0.5rem">📅 Fecha dia <strong>${c.closingDay||'—'}</strong> · Vence dia <strong>${c.dueDay||'—'}</strong></div>
       </div>`;
     }).join('');
@@ -5790,11 +5973,12 @@ const App = {
   renderCardTx() {
     const tbody = document.querySelector('#tableCardTx tbody');
     if (!tbody) return;
-    const groups = [['Próxima fatura', []], ['Fatura seguinte', []], ['Demais faturas', []], ['Faturas anteriores', []]];
+    const groups = [['Próxima fatura', []], ['Fatura seguinte', []], ['Demais faturas', []], ['Faturas anteriores', []], ['Faturas vencidas', []]];
+    const late = new Set(Storage.invoices(this.data).filter(i => i.overdue).map(i => i.key));
     Storage.cardEntries(this.data).slice().sort((a, b) => String(a.refDate).localeCompare(String(b.refDate))).forEach(t => {
       const [next, after] = this.invoiceMonths(this.data.cards.find(c => c.id === t.cardId));
       const m = String(t.refDate || '').slice(0, 7);
-      groups[m < next ? 3 : m === next ? 0 : m === after ? 1 : 2][1].push(t);
+      groups[late.has(t.cardId + '|' + m) ? 4 : m < next ? 3 : m === next ? 0 : m === after ? 1 : 2][1].push(t);
     });
     groups[3][1].reverse();
     const row = t => {
@@ -5813,9 +5997,76 @@ const App = {
         </td>
       </tr>`;
     };
-    tbody.innerHTML = groups.filter(g => g[1].length).map(([title, l]) =>
+    tbody.innerHTML = [groups[4], ...groups.slice(0, 4)].filter(g => g[1].length).map(([title, l]) =>
       `<tr><td colspan="7" style="color:var(--text-muted)"><strong>${title}</strong> · ${this.formatMoney(l.reduce((a, t) => a + Math.round(t.fullValue * 100), 0) / 100)}</td></tr>` + l.map(row).join('')
     ).join('') || '<tr><td colspan="7" class="empty-state">Nenhum lançamento.</td></tr>';
+  },
+
+  invoiceLabel(i) {
+    return this.formatDate(i.due) + ' · falta ' + this.formatMoney(i.rest) + (i.overdue ? ' (vencida)' : '');
+  },
+  /** Pagamentos de fatura já lançados (extrato, por exemplo) que podem ser vinculados */
+  loosePayments() {
+    return Storage.variableEntries(this.data).filter(e => e.kind === 'fatura' && !e.invoiceRef && !e.parceled && e.status !== 'pendente')
+      .filter(e => (Date.now() - new Date(e.refDate + 'T12:00:00')) / 86400000 <= 45)
+      .sort((a, b) => b.refDate.localeCompare(a.refDate));
+  },
+  showPayInvoice(cardId) {
+    const card = this.data.cards.find(c => c.id === cardId);
+    const open = Storage.invoices(this.data).filter(i => i.cardId === cardId && i.rest > 0);
+    if (!card || !open.length) return;
+    const loose = this.loosePayments();
+    const body = `
+      <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.8rem">${this.escape(card.name)} · o pagamento sai do saldo e libera o limite. Não conta como gasto novo.</p>
+      <div class="form-group"><label>Fatura</label><select id="piMonth" onchange="App.payInvoiceFill('${cardId}')">
+        ${open.map(i => `<option value="${i.month}">${this.invoiceLabel(i)}</option>`).join('')}</select></div>
+      ${loose.length ? `<div class="form-group"><label>Já lançou esse pagamento?</label><select id="piLink" onchange="document.getElementById('piNew').style.display=this.value?'none':''">
+        <option value="">Não, lançar agora</option>
+        ${loose.map(e => `<option value="${e.id}">${this.formatDate(e.refDate)} · ${this.escape(e.description)} · ${this.formatMoney(e.cash)}</option>`).join('')}</select></div>` : ''}
+      <div id="piNew">
+        <div class="form-group"><label>Valor pago (R$)</label><input type="text" inputmode="numeric" data-money id="piValue" value="${this.moneyInput(open[0].rest)}" /></div>
+        <div class="form-group"><label>Data do pagamento</label><input type="date" id="piDate" max="${Storage.today()}" value="${Storage.today()}" /></div>
+      </div>`;
+    this.openModal('Pagar fatura', body,
+      `<button class="btn secondary" onclick="App.closeModal()">Cancelar</button>
+       <button class="btn primary" onclick="App.payInvoice('${cardId}')">Confirmar pagamento</button>`);
+  },
+  payInvoiceFill(cardId) {
+    const month = document.getElementById('piMonth').value;
+    const i = Storage.invoices(this.data).find(x => x.cardId === cardId && x.month === month);
+    if (i) document.getElementById('piValue').value = this.moneyInput(i.rest);
+  },
+  payInvoice(cardId) {
+    const card = this.data.cards.find(c => c.id === cardId);
+    const month = document.getElementById('piMonth').value;
+    const inv = Storage.invoices(this.data).find(x => x.cardId === cardId && x.month === month);
+    if (!card || !inv) return;
+    const linkId = document.getElementById('piLink')?.value;
+    if (linkId) {
+      const e = this.data.variableExpenses.find(x => x.id === linkId);
+      if (!e) return;
+      e.invoiceRef = { cardId, month, created: false };
+    } else {
+      const value = this.requirePositiveMoney(document.getElementById('piValue').value, 'Valor');
+      if (value == null) return;
+      const date = this.requireDate(document.getElementById('piDate').value);
+      if (date == null) return;
+      if (date > Storage.today()) return alert('A data do pagamento não pode ser no futuro.');
+      if (value > inv.rest + 0.004) return alert('O valor é maior que o que falta nesta fatura. Juros ou multa, lance como uma despesa separada.');
+      this.data.variableExpenses.push({ id: Storage.uid(), description: 'Pagamento de fatura ' + card.name, value, date,
+        category: 'Outros', subcategory: '', status: 'pago', cardPayment: true, tags: [], invoiceRef: { cardId, month, created: true } });
+    }
+    if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
+    this.closeModal(); this.renderAll();
+  },
+  undoPayInvoice(cardId) {
+    const list = this.data.variableExpenses.filter(e => e.invoiceRef && e.invoiceRef.cardId === cardId);
+    const e = list[list.length - 1];
+    if (!e || !confirm(`Desfazer o último pagamento de fatura (${this.formatMoney(e.value)} em ${this.formatDate(e.date)})?`)) return;
+    if (e.invoiceRef.created) this.data.variableExpenses = this.data.variableExpenses.filter(x => x !== e);
+    else delete e.invoiceRef;
+    if (Storage.save(this.data) === false) return alert('Não foi possível salvar.');
+    this.renderAll();
   },
 
   showCardForm(item) {
@@ -6709,6 +6960,11 @@ const App = {
       if (dt >= new Date(now.toDateString()) && dt <= end) {
         items.push({ label: e.description || e.category, date: this.formatDate(d), value: e.fullValue, category: e.category, status: 'pendente' });
       }
+    });
+    const endStr = Storage.formatLocalDate(end);
+    Storage.invoices(this.data).filter(i => i.rest > 0 && i.due <= endStr).forEach(i => {
+      const card = this.data.cards.find(c => c.id === i.cardId);
+      items.push({ label: 'Fatura ' + (card?.name || 'do cartão'), date: this.formatDate(i.due) + (i.overdue ? ' · vencida' : ''), value: i.rest, category: 'Outros', status: 'pendente' });
     });
     const rangeEl = document.getElementById('weekPayRange');
     if (rangeEl) rangeEl.textContent = `${now.toLocaleDateString('pt-BR')} → ${end.toLocaleDateString('pt-BR')}`;
